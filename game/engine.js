@@ -71,7 +71,7 @@ const packOn = (g, pack) => !pack || !!g.settings.packs[pack];
 const jobOn = (g, id) => {
   const modern = wheelSides(g) === 10;
   if (id === 'athlete' && modern) return false;
-  if (!modern && (JOBS[id].milestone || id === 'carpenter')) return false;
+  if (!modern && (JOBS[id].milestone || id === 'carpenter' || id === 'coach')) return false;
   return packOn(g, JOBS[id].pack);
 };
 const hasStatus = (p, id) => p.statuses.some(s => s.id === id);
@@ -603,6 +603,7 @@ function whenOk(g, p, w = {}) {
   if (w.notJobType && p.job && JOBS[p.job.id].type === w.notJobType) return false;
   if (w.notSafeJob && p.job && JOBS[p.job.id].safe) return false;
   if (w.jobId && p.job?.id !== w.jobId) return false;
+  if (w.jobIds && !w.jobIds.includes(p.job?.id)) return false;
   if (w.relation && !w.relation.includes(p.relation.state)) return false;
   if (w.minAffection && p.relation.affection < w.minAffection) return false;
   if (w.minChildren && p.children.length < w.minChildren) return false;

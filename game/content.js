@@ -44,6 +44,7 @@ export const JOBS = {
   actor: career('배우', { sense: 4, social: 2 }, ['단역', '조연', '주연', '흥행 배우'], [22, 45, 85, 151], 'sense', [9, 12, 15], '오디션과 작품 계약에서 배역을 키운다.', '캐스팅 오디션'),
   idol: career('아이돌', { sense: 4, body: 3 }, ['연습생', '신인', '공연 헤드라이너', '월드투어 스타'], [20, 46, 90, 160], 'luck', [7, 8, 9], '데뷔와 무대 도전은 운 판정. 팬 활동 성과가 판정을 돕는다.', '공연 심사'),
   carpenter: { name: '가구 제작자', type: 'growth', req: { body: 3, sense: 3 }, ranks: ['견습', '제작자', '공방장', '명장'], salary: [24, 44, 66, 95], promo: { xp: [3, 6, 10] }, desc: '주문 제작 실적과 전시 경험을 쌓아 성장한다.' },
+  coach: { name: '스포츠 코치', type: 'growth', req: { body: 4, social: 3 }, ranks: ['보조 코치', '전담 코치', '감독'], salary: [34, 62, 105], promo: { xp: [4, 9] }, desc: '선수 경험으로 팀을 이끌며 훈련 성과를 쌓는다.' },
   parttime: { name: '아르바이트', type: 'free', req: {}, ranks: ['아르바이트'], salary: [18], promo: null, desc: '조건 없음. 언제든 재취업 기회로 이어지는 회복 경로.' },
 };
 export const JOB_TYPE_NAMES = { stable: '조건형', challenge: '도전형', growth: '축적형', free: '자유형' };
@@ -84,6 +85,7 @@ export const CARDS = {
   workshop: { name: '동네 교실', timing: 'turn', desc: '지성 +1, 사교 +1', effects: [{ stat: { smart: 1, social: 1 } }] },
   mentoring: { name: '진로 상담권', timing: 'turn', desc: '자녀 진로 지원을 마치지 않은 자녀 1명에게 진로 지원', requiresChildCareer: true, effects: [{ childCareer: 1 }] },
   familyTrip: { name: '나들이 초대권', timing: 'turn', desc: '추억 +2, 파트너 호감도 +1', effects: [{ memory: 2 }, { affection: 1 }] },
+  rehearsal: { name: '리허설 이용권', timing: 'turn', desc: '직업 성과 +1, 다음 판정 +2', requiresJob: true, effects: [{ xp: 1 }, { status: 'cheered', turns: 99 }] },
 };
 export const HAND_LIMIT = 5;
 export const RANDOM_CARD_POOL = ['dash', 'exact', 'lesson', 'datePass', 'cheer', 'retry', 'insurance', 'referral', 'dash', 'retry', 'lesson', 'stipend', 'respite', 'portfolio', 'workshop', 'mentoring', 'familyTrip'];
@@ -159,6 +161,23 @@ const sportsAndShowEvents = [
 
 export const EVENTS = [
   ...sportsAndShowEvents,
+  { id: 'j_sports_transition', spaces: ['job', 'event'], stages: ['late'], when: { jobIds: ['baseball', 'football', 'basketball', 'swimmer'] }, once: true, weight: 5,
+    title: '유소년 팀의 제안', text: '유소년 팀이 선수 경험을 나눠 달라고 부탁했다. 선수 계약을 이어가거나 코치로 전향할 수 있다.', options: [
+      { label: '코치로 전향한다', effects: [{ setJob: { id: 'coach', rank: 0 } }, { xp: 2 }, { memory: 1 }] },
+      { label: '선수 계약을 이어간다', promoCheck: true },
+      { label: '선수로 남아 자원봉사를 한다', effects: [{ memory: 2 }], default: true },
+    ] },
+  { id: 'j_political_second_election', spaces: ['job', 'event'], stages: ['late'], when: { jobId: 'politician' }, cooldown: 3,
+    title: '다음 임기를 준비하며', text: '새 선거에 출마할 수 있다. 현장 활동에 시간을 들이면 다음 선거의 판정에도 도움이 된다.', options: [
+      { label: '이번 선거에 출마한다', promoCheck: true },
+      { label: '주민 제안을 모아 공약을 준비한다', effects: [{ xp: 1 }, { memory: 1 }], default: true },
+    ] },
+  { id: 'j_idol_comeback_show', spaces: ['job', 'event'], stages: ['late'], when: { jobId: 'idol' }, cooldown: 3,
+    title: '새 무대를 앞둔 밤', text: '지금 바로 심사를 받을 수도 있고, 리허설을 더 해 무대를 준비할 수도 있다.', options: [
+      { label: '오늘 무대에 선다', promoCheck: true },
+      { label: '리허설을 예약한다', cost: 25, effects: [{ card: 'rehearsal' }] },
+      { label: '기본 안무를 연습한다', effects: [{ xp: 1 }], default: true },
+    ] },
   { id: 'g_maker_fair', spaces: ['art', 'study', 'event'], stages: ['growth'], title: '학교 발명 장터', text: '친구들과 쓸모 있는 물건을 하나 만들어 전시한다.', options: [
     { label: '설계를 맡는다', effects: [{ stat: { smart: 1, sense: 1 } }], default: true },
     { label: '관람객에게 설명한다', effects: [{ stat: { social: 2 } }] },

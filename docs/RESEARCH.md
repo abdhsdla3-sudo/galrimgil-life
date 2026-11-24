@@ -110,8 +110,13 @@
 | 자료 | 확인 범위 |
 |---|---|
 | [닌텐도 일본 공식 소개](https://www.nintendo.com/jp/topics/article/ea56527e-0d61-4c66-a750-07ab0fafa500), [타카라토미 플레이 설명](https://www.takaratomy.co.jp/products/jinseidigital/playing/) | 조건형 승진과 룰렛형 승진이 공존하며, 능력에 따라 취업 후보가 달라지고 직업별 사건이 발생함. 자녀가 보답하는 사건도 공식 설명에서 확인 |
-| [다시보삼 3판 다시보기](https://www.youtube.com/watch?v=tgEtv3j7ZXE), [침착맨 게임 풀버전](https://www.youtube.com/watch?v=m0G9xzOWsJ8) | 이번에 앞서 기록한 자막·화면 관찰을 재검토. 아이돌 지망에 필요한 능력, 랭크업 도전과 하락, 선수 은퇴 후 진로, 별도 황혼기 진행을 참조 |
-| [TOP4 4인 장시간 플레이](https://www.youtube.com/watch?v=SMw36BiIFu8), [본마 히마와리 4인 플레이](https://www.youtube.com/watch?v=2VlLBqRCvDk), [정치인 편집 클립](https://www.youtube.com/watch?v=iGdNGiFyHbo), [후미 4인 플레이](https://www.youtube.com/watch?v=eMC_nd-kn7k) | 제목·설명과 방송 목록으로 비교 자료를 추가 확보. 이번 환경에서 동영상 본문·자막 재생을 확인하지 못해 개별 장면과 수치는 근거로 사용하지 않음 |
+| [침착맨 게임 풀버전](https://www.youtube.com/watch?v=m0G9xzOWsJ8) | 자동자막 1,673구간, 마지막 2:55:39. [37:08~37:30](https://www.youtube.com/watch?v=m0G9xzOWsJ8&t=2228s) 아이돌 진로와 감성·체력 대사, [2:33:55](https://www.youtube.com/watch?v=m0G9xzOWsJ8&t=9235s) 같은 아이돌 직업인데 성과가 달랐다는 대화 |
+| [TOP4 4인 장시간 플레이](https://www.youtube.com/watch?v=SMw36BiIFu8) | 자동자막 2,775구간, 마지막 4:42:05. [1:28:45](https://www.youtube.com/watch?v=SMw36BiIFu8&t=5325s) 정치인과 능력의 균형을 언급 |
+| [본마 히마와리 4인 플레이](https://www.youtube.com/watch?v=2VlLBqRCvDk) | 자동자막 1,212구간, 마지막 2:39:08. [13:14](https://www.youtube.com/watch?v=2VlLBqRCvDk&t=794s) 정치인에게 팬 등 여러 요소가 필요하다는 대화, [30:49](https://www.youtube.com/watch?v=2VlLBqRCvDk&t=1849s) 아이돌과 능력 조건 언급 |
+| [후미 4인 플레이](https://www.youtube.com/watch?v=eMC_nd-kn7k) | 자동자막 1,449구간, 마지막 3:13:22. [2:03:32](https://www.youtube.com/watch?v=eMC_nd-kn7k&t=7412s) 당선과 직급 하락 언급, [2:09:17](https://www.youtube.com/watch?v=eMC_nd-kn7k&t=7757s) 감성이 높아도 아이돌의 운이 좋지 않다는 대사 |
+| [다효니 게임 편집본](https://www.youtube.com/watch?v=TDp7EdNEP-E), [같은 방송의 풀영상](https://www.youtube.com/watch?v=N-PmHUiwZa4) | 편집본 2,251구간(3:52:48), 풀영상 3,691구간(7:01:56). [편집본 1:03:15~1:03:21](https://www.youtube.com/watch?v=TDp7EdNEP-E&t=3795s) 첫 당선, [1:25:04](https://www.youtube.com/watch?v=TDp7EdNEP-E&t=5104s) 삼선 당선 언급. [풀영상 6:37:29](https://www.youtube.com/watch?v=N-PmHUiwZa4&t=23849s) 야구선수의 은퇴와 감독 제안을 거절할지 논의 |
 | [직업별 이용자 플레이 기록](https://ameblo.jp/usagiandbear/entry-12823788139.html), [직업별 이용자 공략](https://www.hanahaneda.com/20131006lifework/) | 일본판의 아이돌 활동 이후 전직, 정치인·스포츠의 성과 축적 사례를 확인. 한국판의 세부 수치를 확정하는 자료로 사용하지 않음 |
 
-자체 규칙에서 팬 활동과 주민 간담회는 직업 성과를 쌓는 선택으로 만들었다. 성과는 아이돌과 정치인의 운 판정에 최대 2점을 보탠다. 배우는 감성, 야구·축구·농구·수영은 체력 판정을 사용하며 전용 사건과 직급이 다르다. 근속 인상과 은퇴 이후 자녀 지원 액수는 갈림길 인생의 자체 수치다.
+공개 자동자막 6편, 13,051구간을 전 구간 검색했다. 편집본과 풀영상은 같은 방송을 포함하며, 자동자막 대사로 확인한 내용과 화면의 세부 규칙은 정확도가 다르다.
+
+자체 규칙에서 팬 활동과 주민 간담회는 직업 성과를 쌓는 선택으로 만들었다. 성과는 아이돌과 정치인의 운 판정에 최대 2점을 보탠다. 정치인은 다음 선거에 다시 도전하거나 공약을 준비할 수 있고, 아이돌은 재도전을 준비하는 리허설 이용권을 얻을 수 있다. 배우는 감성, 야구·축구·농구·수영은 체력 판정을 사용하며 전용 사건과 직급이 다르다. 선수는 성인 후반에 계속 계약하거나 유소년 팀 코치로 전향할 수 있다. 근속 인상과 은퇴 이후 자녀 지원 액수는 갈림길 인생의 자체 수치다.
