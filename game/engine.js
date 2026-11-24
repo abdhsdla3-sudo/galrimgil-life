@@ -2,7 +2,7 @@
 // 모든 무작위는 g.rng 로만 진행하므로 같은 시드 + 같은 행동 순서 = 같은 결과.
 import { JOBS, JOB_TYPE_NAMES, JOB_CHANGE_COST, ASSETS, SHOP_LIST, CARDS, HAND_LIMIT, RANDOM_CARD_POOL, STATUSES, STATS, STAT_KEYS, STAT_MAX, STAGES,
   PARTNER_NAMES, CHILD_NAMES, TEMPERAMENTS, BACKGROUNDS, EVENTS, JOINT_EVENTS, PLAYER_COLORS, PLAYER_MARKS, SPACE_TYPES } from './content.js';
-import { normalizeSettings } from './settings.js';
+import { normalizeSettings, wheelSides } from './settings.js';
 import { buildBoard } from './board.js';
 import { randInt, pick, weightedPick } from './rng.js';
 
@@ -22,9 +22,12 @@ const EVENT_MAP = Object.fromEntries(EVENTS.map(e => [e.id, e]));
 const FINISH_BONUS = [150, 100, 60];
 const MEMORY_VALUE = 15;
 const LIFE_SPENDING = {
-  lesson: { label: '맞춤 과외', cost: 45, effects: [{ statJob: 1 }] },
+  lesson: { label: '맞춤 과외', cost: 45, effects: [{ statJob: 1 }], requiresJob: true },
   rest: { label: '하루 휴식', cost: 25, effects: [{ clearBad: true }, { memory: 1 }] },
   volunteer: { label: '지역 행사 후원', cost: 35, effects: [{ stat: { social: 1 } }, { memory: 1 }] },
+  trip: { label: '기차 여행', cost: 75, effects: [{ memory: 4 }, { clearBad: true }] },
+  ticket: { label: '친구와 공연 관람', cost: 50, effects: [{ memory: 3 }, { stat: { sense: 1 } }] },
+  session: { label: '발표 코칭', cost: 55, effects: [{ xp: 2 }, { stat: { social: 1 } }], requiresJob: true },
 };
 const ACHIEVEMENTS = {
   olympiad: ['올림피아드 수상', 30], medal: ['첫 메달', 30], president: ['반장 출신', 30], patent: ['특허 보유', 50],
@@ -65,7 +68,12 @@ const cur = (g) => P(g, g.order[g.turnIdx]);
 const node = (g, id) => g.board.nodes[id];
 export const stageOf = (g, p) => node(g, p.pos).stage;
 const packOn = (g, pack) => !pack || !!g.settings.packs[pack];
-const jobOn = (g, id) => packOn(g, JOBS[id].pack);
+const jobOn = (g, id) => {
+  const modern = wheelSides(g) === 10;
+  if (id === 'athlete' && modern) return false;
+  if (!modern && (JOBS[id].milestone || id === 'carpenter')) return false;
+  return packOn(g, JOBS[id].pack);
+};
 const hasStatus = (p, id) => p.statuses.some(s => s.id === id);
 const fmt = (n) => (n > 0 ? '+' : '') + n;
 
@@ -86,6 +94,8 @@ export function debtLimit(p) {
   return 200 + (p.job ? 60 * (rank + 1) : 0) + Math.floor(assetVal / 2);
 }
 export function netWorth(p) { return p.cash + p.assets.reduce((a, x) => a + x.value, 0) - p.debt; }
+export const jobSalary = p => p.job ? JOBS[p.job.id].salary[p.job.rank] + (p.job.raise || 0) : 0;
+export const childSupport = p => 12 * p.children.length + 8 * Math.min(p.children.length, p.childCareer || 0);
 
 function updateCredit(g, p, ctx) {
   const over = p.debt > debtLimit(p);
@@ -164,7 +174,11 @@ function rankChange(g, p, d, ctx) {
   if (!p.job) return;
   const j = JOBS[p.job.id];
   const r = Math.max(0, Math.min(j.ranks.length - 1, p.job.rank + d));
-  if (r === p.job.rank) { if (d > 0) money(g, p, 20, '최고 직급 보너스', ctx); return; }
+  if (r === p.job.rank) {
+    if (d > 0 && wheelSides(g) === 10) applyEffect(g, p, { raise: 10 * d }, ctx);
+    else if (d > 0) money(g, p, 20, '최고 직급 보너스', ctx);
+    return;
+  }
   p.job.rank = r; p.job.fails = 0;
   ctx.lines.push(`${d > 0 ? '승진' : '강등'}: ${j.name} ${j.ranks[r]}`);
   if (d > 0) record(p, `${j.name} ${j.ranks[r]}(으)로 승진`); else record(p, `${j.name} ${j.ranks[r]}(으)로 강등`);
@@ -206,16 +220,30 @@ export function checkMod(p, stat, opts = {}) {
   if (opts.affectionBonus) { m += p.relation.affection; notes.push(`호감도 +${p.relation.affection}`); }
   return { m, notes };
 }
-export const successProb = (mod, target) => Math.max(0, Math.min(6, 7 + mod - target)) / 6;
-function describeCheck(p, chk) {
+export const successProb = (mod, target, sides = 6) => Math.max(0, Math.min(sides, sides + 1 + mod - target)) / sides;
+function checkDetails(g, p, chk) {
   const { m, notes } = checkMod(p, chk.stat, chk);
-  const statName = chk.stat === 'luck' ? '운(보정 없음)' : `${STATS[chk.stat]} 보정 ${m}`;
-  return { text: `판정: 주사위(1~6) + ${statName}${notes.length ? ` [${notes.join(', ')}]` : ''} ≥ ${chk.target}`, prob: Math.round(successProb(m, chk.target) * 100) };
+  const sides = wheelSides(g);
+  const bonus = chk.career && !chk.entry && chk.stat === 'luck' ? Math.min(2, p.job?.xp || 0) : 0;
+  if (chk.stat !== 'luck') notes.unshift(STATS[chk.stat]);
+  if (bonus) notes.push(`직업 성과 +${bonus}`);
+  return { sides, mod: m + bonus, notes, target: chk.target + (sides === 10 && !chk.career ? 2 : 0) };
+}
+function describeCheck(g, p, chk) {
+  const { sides, mod, notes, target } = checkDetails(g, p, chk);
+  return { text: `판정: 돌림판(1~${sides}) + 보정 ${mod}${notes.length ? ` [${notes.join(', ')}]` : ''} ≥ ${target}`, prob: Math.round(successProb(mod, target, sides) * 100) };
 }
 function promoCheckSpec(p) {
   const j = p.job ? JOBS[p.job.id] : null;
   if (!j) return null;
   if (j.type === 'challenge') {
+    if (j.milestone) {
+      const top = p.job.rank >= j.ranks.length - 1;
+      return { stat: j.promo.stat, career: true, target: top ? (j.promo.stat === 'luck' ? 9 : 15) : j.promo.target[p.job.rank],
+        success: top ? [{ raise: 18 }, { memory: 1 }] : [{ rankUp: 1 }], fail: [{ promoFail: 1 }],
+        label: `${j.milestone}: ${top ? '재계약 · 임금 인상' : j.ranks[p.job.rank + 1]}` };
+    }
+    if (p.job.rank >= j.ranks.length - 1 && wheelSides(g) === 10) return { stat: j.promo.stat, target: 10, success: [{ raise: 15 }, { memory: 1 }], fail: [], label: '재계약 · 임금 인상' };
     if (p.job.rank >= j.ranks.length - 1) return { stat: j.promo.stat, target: 10, success: [{ cash: 60 }, { memory: 1 }], fail: [], label: '최고 직급 특별 무대' };
     return { stat: j.promo.stat, target: j.promo.target[p.job.rank], success: [{ rankUp: 1 }], fail: [{ promoFail: 1 }], label: `승진 도전 → ${j.ranks[p.job.rank + 1]}` };
   }
@@ -261,12 +289,20 @@ function applyEffect(g, p, e, ctx) {
     p.memories += 2; ctx.lines.push('추억 +2');
   }
   if (e.child) {
-    const name = CHILD_NAMES[(p.children.length + g.players.indexOf(p)) % CHILD_NAMES.length];
+    const name = CHILD_NAMES[(p.children.length + g.players.indexOf(p)) % CHILD_NAMES.length] + (p.children.length >= CHILD_NAMES.length ? ` ${p.children.length + 1}` : '');
     if (!p.children.length) p.childReadyAt = p.turns + 2;
     p.children.push(name); ctx.lines.push(`아이 "${name}" 탄생! (월급날 양육비 6)`); record(p, `아이 ${name} 탄생`);
     p.memories += 1;
   }
   if (e.childBoost) { p.childBoost += e.childBoost; ctx.lines.push(`자녀 정산 보너스 +${30 * e.childBoost}`); }
+  if (e.childCareer && (p.childCareer || 0) < p.children.length) {
+    p.childCareer = (p.childCareer || 0) + 1;
+    ctx.lines.push(`자녀 진로 지원 완료: ${p.childCareer}/${p.children.length}명`);
+  }
+  if (e.raise && p.job) {
+    p.job.raise = (p.job.raise || 0) + e.raise;
+    ctx.lines.push(`기본급 인상 +${e.raise} → 월급 ${jobSalary(p)}`);
+  }
   if (e.pet && !p.pet) { p.pet = true; ctx.lines.push('반려동물 가족이 생겼다 (월급날 비용 2)'); record(p, '반려동물 입양'); }
   if (e.xp && p.job) { p.job.xp = Math.max(0, p.job.xp + e.xp); ctx.lines.push(`성과 ${fmt(e.xp)} → ${p.job.xp}`); checkGrowthPromo(g, p, ctx); }
   if (e.rankUp) rankChange(g, p, e.rankUp, ctx);
@@ -312,32 +348,57 @@ function shareMoney(g, p, base, dir, ctx) {
 
 // ---------------- 월급날 ----------------
 function payday(g, p, ctx, landed, label = '월급날') {
+  const senior = stageOf(g, p) === 'senior' && p.retired;
   const parts = [];
   let inc = 0;
   if (p.job) {
-    const j = JOBS[p.job.id];
-    const s = j.salary[p.job.rank];
+    const s = jobSalary(p);
     inc += s; parts.push(`월급 ${s}`);
     if (landed) { const b = Math.floor(s / 2); inc += b; parts.push(`정확히 도착 보너스 ${b}`); }
-  } else if (stageOf(g, p) !== 'growth') {
+  } else if (!senior && stageOf(g, p) !== 'growth') {
     if (p.unempPaydays < 3) { inc += 15; parts.push('실업 급여 15'); }
     p.unempPaydays++;
   }
-  if (p.relation.state === 'married') { inc += 10; parts.push('배우자 수입 10'); }
-  if (p.flags.childWorking) { inc += 18; parts.push('자녀 생활비 지원 18'); }
+  if (!senior && p.relation.state === 'married') { inc += 10; parts.push('배우자 수입 10'); }
+  const support = senior ? childSupport(p) : p.flags.childWorking ? 18 : 0;
+  if (support) { inc += support; parts.push(`자녀 생활비 지원 ${support}`); }
   for (const a of p.assets) if (a.income) { inc += a.income; parts.push(`${a.name} ${a.income}`); }
   if (inc) money(g, p, inc, `${label}: ${parts.join(', ')}`, ctx);
   let cost = 0; const cp = [];
-  if (p.children.length) { cost += 6 * p.children.length; cp.push(`양육비 ${6 * p.children.length}`); }
+  if (!senior && p.children.length) { cost += 6 * p.children.length; cp.push(`양육비 ${6 * p.children.length}`); }
   if (p.pet) { cost += 2; cp.push('반려동물 2'); }
   if (p.debt > 0) { const it = Math.ceil(p.debt * 0.05); cost += it; cp.push(`이자 ${it}`); }
   if (cost) money(g, p, -cost, cp.join(', '), ctx);
   if (p.job) {
     const j = JOBS[p.job.id];
+    if (wheelSides(g) === 10) applyEffect(g, p, { raise: Math.max(2, Math.floor(j.salary[p.job.rank] / 12)) }, ctx);
     if (j.type === 'growth') { p.job.xp++; ctx.lines.push(`성과 +1 → ${p.job.xp}`); checkGrowthPromo(g, p, ctx); }
     if (j.type === 'stable' && stablePromoReady(p)) rankChange(g, p, 1, ctx);
   }
   updateCredit(g, p, ctx);
+}
+function entryCheck(id) {
+  const job = JOBS[id];
+  if (!job.milestone) return null;
+  return { stat: job.promo.stat, target: job.promo.stat === 'luck' ? 5 : 9, career: true, entry: true };
+}
+
+function takeJob(g, p, id, rank, cost, ctx, how) {
+  const check = entryCheck(id);
+  if (check && wheelSides(g) === 10) {
+    const { sides, mod, target } = checkDetails(g, p, check);
+    if (hasStatus(p, 'cheered')) p.statuses = p.statuses.filter(s => s.id !== 'cheered');
+    const value = randInt(g.rng, 1, sides);
+    const passed = value + mod >= target;
+    ctx.lines.push(`${JOBS[id].name} 입직 판정: ${value} + ${mod} / 목표 ${target} → ${passed ? '합격' : '다음 기회에'}`);
+    if (g.pending.kind !== 'simul') g.lastRoll = { pid: p.id, base: value, v: value, sides, text: passed ? '입직 성공' : '입직 실패', seq: g.pendingSeq };
+    if (!passed) {
+      if (!p.job) setJob(g, p, 'parttime', 0, ctx, '입직 준비 중');
+      return;
+    }
+  }
+  if (cost) money(g, p, -cost, how, ctx);
+  setJob(g, p, id, rank, ctx, rank ? '추천서로 2단계 시작' : '');
 }
 
 // ---------------- 대기 중인 입력 ----------------
@@ -390,7 +451,9 @@ function cardUsable(g, p, cid) {
   if (cid === 'datePass') { if (!['met', 'dating', 'married'].includes(p.relation.state)) return '만난 사람이나 연인이 없음'; if (hasStatus(p, 'heartbreak')) return '실연 상태'; }
   if (cid === 'cheer' && g.players.length < 2) return '대상 없음';
   if (cid === 'comeback' && !(p.cash < 50 || (!p.job && stageOf(g, p) !== 'growth'))) return '현금 50 미만이거나 무직일 때만';
-  if (cid === 'referral' && stageOf(g, p) === 'growth') return '성인기부터 사용';
+  if (cid === 'referral' && (stageOf(g, p) === 'growth' || p.retired)) return '재취업 가능한 성인기에만 사용';
+  if (c.requiresJob && !p.job) return '직업 없음';
+  if (c.requiresChildCareer && ((p.childCareer || 0) >= p.children.length || p.retired)) return '진로 지원이 필요한 자녀가 없음';
   if (cid === 'lesson' && STAT_KEYS.every(k => p.stats[k] >= STAT_MAX)) return '모든 능력 최대';
   return null;
 }
@@ -433,15 +496,17 @@ export function nextPlayerId(g) {
 // ---------------- 이동 ----------------
 function rollMove(g, p) {
   const parts = [];
-  let v = randInt(g.rng, 1, 6);
-  parts.push(`주사위 ${v}`);
-  if (p.turnBuff.exact) { v = p.turnBuff.exact; parts.push(`정조준 → ${v}`); }
+  const sides = wheelSides(g);
+  const face = randInt(g.rng, 1, sides);
+  let v = p.turnBuff.exact || face;
+  parts.push(p.turnBuff.exact ? `정조준 ${v}` : `돌림판 ${v}`);
+  const base = v;
   if (p.turnBuff.dash) { v += 2; parts.push('질주 +2'); }
   if (hasStatus(p, 'motivated')) { v += 1; parts.push('의욕 +1'); }
   if (hasStatus(p, 'burnout')) { v -= 1; parts.push('번아웃 -1'); }
   if (p.assets.some(a => a.cat === 'car') && v < 2) { v = 2; parts.push('자동차 최소 2'); }
   v = Math.max(1, v);
-  return { v, text: parts.join(', ') };
+  return { v, base, sides, text: parts.join(', ') };
 }
 
 function moveSteps(g, p, steps, ctx) {
@@ -468,6 +533,7 @@ function stepTo(g, p, to, ctx) {
 }
 function passBy(g, p, n, ctx) {
   if (n.type === 'payday') payday(g, p, ctx, false, '월급날 통과');
+  if (n.type === 'support') payday(g, p, ctx, false, '노년기 생활비 정산');
   if (n.type === 'allowance') money(g, p, 5, '용돈', ctx);
 }
 
@@ -479,16 +545,33 @@ function land(g, p, ctx) {
   switch (n.type) {
     case 'start': return finishAction(g, p, ctx, title);
     case 'payday': payday(g, p, ctx, true); if (p.job && JOBS[p.job.id].type === 'challenge') return presentPromo(g, p, ctx); return finishAction(g, p, ctx, title);
+    case 'support': payday(g, p, ctx, false, '노년기 생활비 정산'); return finishAction(g, p, ctx, title);
     case 'allowance': money(g, p, 10, '용돈날', ctx); return finishAction(g, p, ctx, title);
     case 'card': addCard(g, p, 'random', ctx); return finishAction(g, p, ctx, title);
     case 'shop': return presentShop(g, p, ctx);
     case 'together': if (g.settings.packs.joint) return startJoint(g, p, ctx); break;
     case 'gate':
+      if (wheelSides(g) === 10) {
+        if (n.stage === 'growth') money(g, p, 10, '관문 용돈', ctx);
+        else payday(g, p, ctx, false, '정지 칸 월급');
+      }
       if (n.gate === 'career') return presentCareerGate(g, p, ctx);
       if (n.gate === 'firstJob') { if (!p.job || JOBS[p.job.id].type === 'free') return presentJobSelect(g, p, ctx, 'first'); return finishAction(g, p, ctx, title); }
       if (n.gate === 'midlife') return presentMidlife(g, p, ctx);
+      if (n.gate === 'retire') {
+        p.retired = true;
+        if (p.job) {
+          p.retiredJob = p.job;
+          p.job = null;
+        }
+        ctx.lines.push(`은퇴했다. 노년기 생활비 정산마다 자녀 지원 ${childSupport(p)}, 자산 수입 별도.`);
+        record(p, '일을 마치고 노년기를 시작했다');
+        return finishAction(g, p, ctx, title);
+      }
       break;
-    case 'goal': return finishPlayer(g, p, ctx);
+    case 'goal':
+      if (p.retired) payday(g, p, ctx, false, '마지막 생활비 정산');
+      return finishPlayer(g, p, ctx);
   }
   return presentEvent(g, p, n.type === 'together' ? 'event' : n.type, ctx);
 }
@@ -525,6 +608,7 @@ function whenOk(g, p, w = {}) {
   if (w.minChildren && p.children.length < w.minChildren) return false;
   if (w.maxChildren !== undefined && p.children.length > w.maxChildren) return false;
   if (w.childReady && p.turns < (p.childReadyAt ?? 0)) return false;
+  if (w.childCareerAvailable && (p.childCareer || 0) >= p.children.length) return false;
   if (w.noPet && p.pet) return false;
   if (w.notStatus && hasStatus(p, w.notStatus)) return false;
   if (w.notCredit && hasStatus(p, 'credit')) return false;
@@ -584,11 +668,11 @@ function presentLife(g, p) {
     if (eventAvailable(g, p, EVENT_MAP[id], 'love', stageOf(g, p))) options.push({ label, value: id });
   }
   for (const [value, plan] of Object.entries(LIFE_SPENDING)) {
-    const disabled = p.cash < plan.cost ? '현금 부족' : value === 'lesson' && !p.job ? '직업 없음' : undefined;
+    const disabled = p.cash < plan.cost ? '현금 부족' : plan.requiresJob && !p.job ? '직업 없음' : undefined;
     options.push({ label: plan.label, value, cost: plan.cost, desc: effectSummary(plan.effects), disabled });
   }
   options.push({ label: '이동 준비로 돌아가기', value: 'skip', default: true });
-  setPending(g, { kind: 'choice', pid: p.id, src: 'life', title: '주사위 전 생활 선택', text: '이동 전에 한 가지 활동을 할 수 있습니다.',
+  setPending(g, { kind: 'choice', pid: p.id, src: 'life', title: '이동 전 생활 선택', text: '이동 전에 한 가지 활동을 할 수 있습니다.',
     options, ctx: { lines: [], path: [], cause: '생활 선택', returnTo: 'turn' } });
 }
 function describeOption(g, p, o, i) {
@@ -597,7 +681,7 @@ function describeOption(g, p, o, i) {
   if (o.when && !whenOk(g, p, o.when)) out.disabled = '조건 불충족';
   let chk = o.check;
   if (o.promoCheck) { chk = promoCheckSpec(p); if (!chk) out.disabled = '직업 없음'; else out.desc = chk.label; }
-  if (chk) { const d = describeCheck(p, chk); out.check = d.text; out.prob = d.prob; out.succ = effectSummary(o.success || chk.success); out.fail = effectSummary(o.fail || chk.fail) || '변화 없음'; }
+  if (chk) { const d = describeCheck(g, p, chk); out.check = d.text; out.prob = d.prob; out.succ = effectSummary(o.success || chk.success); out.fail = effectSummary(o.fail || chk.fail) || '변화 없음'; }
   if (o.buy) { const a = ASSETS[o.buy]; const r = buyReason(p, a.price); if (r) out.disabled = r; out.desc = `${a.desc}. 가치 ${a.value}`; out.cost = a.price; }
   return out;
 }
@@ -605,6 +689,8 @@ export function effectSummary(effects) {
   if (!effects || !effects.length) return '';
   return effects.map(e => {
     if (e.cash !== undefined) return `현금 ${fmt(e.cash)}`;
+    if (e.raise) return `월급 +${e.raise}`;
+    if (e.childCareer) return '자녀 진로 지원 +1명';
     if (e.stat) return Object.entries(e.stat).map(([k, v]) => `${STATS[k]} ${fmt(v)}`).join(', ');
     if (e.memory) return `추억 ${fmt(e.memory)}`;
     if (e.card) return e.card === 'random' ? '카드 1장' : `카드: ${CARDS[e.card].name}`;
@@ -642,7 +728,7 @@ function buyReason(p, price) {
 
 function presentPromo(g, p, ctx) {
   const spec = promoCheckSpec(p);
-  const d = describeCheck(p, spec);
+  const d = describeCheck(g, p, spec);
   setPending(g, { kind: 'choice', pid: p.id, src: 'promo', title: `${p.name} — 월급날 승진 도전`, text: `${JOBS[p.job.id].name}: ${spec.label}`, ctx,
     options: [{ label: '도전한다', value: 0, check: d.text, prob: d.prob, succ: effectSummary(spec.success), fail: effectSummary(spec.fail) || '변화 없음', default: true }, { label: '다음 기회에', value: 1, desc: '변화 없음' }] });
 }
@@ -686,7 +772,12 @@ export function jobOptions(g, p, mode) {
     let cost = mode === 'change' && !p.turnBuff.referral ? JOB_CHANGE_COST : 0;
     if (j.startCost) cost += j.startCost;
     const o = { label: `${j.name} · ${JOB_TYPE_NAMES[j.type]}`, value: id, cost: cost || undefined,
-      desc: `월급 ${j.salary[0]}${j.salary.length > 1 ? '~' + j.salary[j.salary.length - 1] : ''} · ${j.desc}` };
+      desc: `기본급 ${j.salary[0]} · ${j.desc}` };
+    const entry = entryCheck(id);
+    if (entry && wheelSides(g) === 10) {
+      const d = describeCheck(g, p, entry);
+      Object.assign(o, { check: d.text, prob: d.prob, fail: p.job ? '기존 직업 유지' : '아르바이트로 시작' });
+    }
     if (miss.length) o.disabled = miss.join(', ');
     else if (cost && p.cash < cost) o.disabled = `현금 부족 (필요 ${cost})`;
     opts.push(o);
@@ -764,11 +855,12 @@ function resolveJoint(g, pd) {
 function finishPlayer(g, p, ctx) {
   p.finished = true;
   p.finishOrder = ++g.finishCount;
-  ctx.lines.push(`${p.finishOrder}번째로 은퇴! 은퇴 순위 보너스 ${FINISH_BONUS[p.finishOrder - 1] || 0} (정산 시 반영)`);
-  record(p, `${p.finishOrder}번째로 은퇴`);
-  feed(g, p.id, `${p.name} — 은퇴`, '이제부터 차례는 건너뛰지만, 공동 사건 참여와 다른 사람의 효과는 계속 받습니다.', ctx.lines.slice(), 'finish');
-  log(g, p.id, `${p.name} 은퇴 (${p.finishOrder}번째)`, 'system', ctx.lines.slice());
-  confirmResult(g, p, ctx, `${p.name} — 은퇴`, '');
+  const goal = p.retired ? '인생 결산' : '은퇴';
+  ctx.lines.push(`${p.finishOrder}번째로 완주! 도착 순위 보너스 ${FINISH_BONUS[p.finishOrder - 1] || 0} (정산 시 반영)`);
+  record(p, `${p.finishOrder}번째로 ${goal}`);
+  feed(g, p.id, `${p.name} — ${goal}`, '이제부터 차례는 건너뛰지만, 공동 사건 참여와 다른 사람의 효과는 계속 받습니다.', ctx.lines.slice(), 'finish');
+  log(g, p.id, `${p.name} ${goal} (${p.finishOrder}번째)`, 'system', ctx.lines.slice());
+  confirmResult(g, p, ctx, `${p.name} — ${goal}`, '');
 }
 export function settlementFor(g, p, appraise) {
   const rows = [];
@@ -780,12 +872,13 @@ export function settlementFor(g, p, appraise) {
   }
   if (p.debt) rows.push(['부채', -p.debt]);
   const fb = FINISH_BONUS[p.finishOrder - 1] || 0;
-  if (fb) rows.push([`은퇴 순위 보너스 (${p.finishOrder}위)`, fb]);
+  if (fb) rows.push([`도착 순위 보너스 (${p.finishOrder}위)`, fb]);
   if (p.relation.state === 'married') rows.push([`배우자 ${p.relation.partner}`, 100]);
   if (p.children.length) rows.push([`자녀 ${p.children.length}명`, 60 * p.children.length + 30 * p.childBoost]);
   if (p.pet) rows.push(['반려동물', 20]);
   if (p.memories) rows.push([`추억 ${p.memories}개 × ${MEMORY_VALUE}`, p.memories * MEMORY_VALUE]);
-  if (p.job && p.job.rank > 0) rows.push([`최종 직급 ${JOBS[p.job.id].ranks[p.job.rank]}`, p.job.rank * 40]);
+  const career = p.job || p.retiredJob;
+  if (career && career.rank > 0) rows.push([`최종 직급 ${JOBS[career.id].ranks[career.rank]}`, career.rank * 40]);
   for (const [k, [name, v]] of Object.entries(ACHIEVEMENTS)) if (p.flags[k]) rows.push([`업적: ${name}`, v]);
   return { rows, total: rows.reduce((a, r) => a + r[1], 0) };
 }
@@ -793,7 +886,8 @@ function settle(g) {
   const appraise = () => pick(g.rng, [0.2, 0.5, 1, 1.5, 2, 4]);
   const res = g.players.map(p => {
     const s = settlementFor(g, p, appraise);
-    const job = p.job ? `${JOBS[p.job.id].name} ${JOBS[p.job.id].ranks[p.job.rank]}` : '무직';
+    const career = p.job || p.retiredJob;
+    const job = career ? `${JOBS[career.id].name} ${JOBS[career.id].ranks[career.rank]}` : '무직';
     const summary = `${job} · ${p.relation.state === 'married' ? '기혼' : p.relation.state === 'single' ? '싱글' : '연애 중'}${p.children.length ? ` · 자녀 ${p.children.length}` : ''} · 추억 ${p.memories}`;
     return { pid: p.id, name: p.name, color: p.color, mark: p.mark, rows: s.rows, total: s.total, cash: p.cash, finishOrder: p.finishOrder, summary, record: p.record.slice() };
   });
@@ -869,7 +963,7 @@ function actTurn(g, p, a) {
   if (a.type === 'roll') {
     const r = rollMove(g, p);
     const ctx = { lines: [`이동 ${r.v}칸 (${r.text})`], path: [], cause: '이동' };
-    g.lastRoll = { pid: p.id, v: r.v, text: r.text, seq: g.pendingSeq };
+    g.lastRoll = { pid: p.id, ...r, seq: g.pendingSeq };
     return moveSteps(g, p, r.v, ctx);
   }
   if (a.type === 'repay') {
@@ -891,7 +985,7 @@ function actTurn(g, p, a) {
     const reason = cardUsable(g, p, cid);
     if (reason) fail(`사용할 수 없습니다: ${reason}`);
     const ctx = { lines: [], cause: CARDS[cid].name };
-    if (cid === 'exact') { const v = Math.floor(Number(a.value)); if (!(v >= 1 && v <= 6)) fail('1~6 사이 값을 고르세요.'); p.turnBuff.exact = v; ctx.lines.push(`이번 이동 ${v}칸으로 고정`); }
+    if (cid === 'exact') { const v = Number(a.value); if (!Number.isInteger(v) || v < 1 || v > wheelSides(g)) fail(`1~${wheelSides(g)} 사이 값을 고르세요.`); p.turnBuff.exact = v; ctx.lines.push(`이번 기본 이동 ${v}칸으로 고정`); }
     if (cid === 'lesson') { if (!STAT_KEYS.includes(a.stat)) fail('능력을 고르세요.'); addStat(p, a.stat, 1, ctx); }
     if (cid === 'cheer') {
       const t = P(g, a.target);
@@ -900,6 +994,7 @@ function actTurn(g, p, a) {
     }
     if (cid === 'datePass') applyEffect(g, p, { affection: 1 }, ctx);
     if (cid === 'comeback') { money(g, p, 80, '오뚝이', ctx); p.statuses = p.statuses.filter(s => !['burnout', 'heartbreak'].includes(s.id)); }
+    if (CARDS[cid].effects) applyEffects(g, p, CARDS[cid].effects, ctx);
     p.cards.splice(idx, 1);
     p.turnBuff[cid] = cid === 'exact' ? p.turnBuff.exact : true;
     if (cid === 'dash') ctx.lines.push('이번 이동 +2');
@@ -909,15 +1004,16 @@ function actTurn(g, p, a) {
     refreshTurnCards(g);
     return;
   }
-  fail('지금은 주사위 굴리기, 생활 선택, 카드 사용, 부채 상환만 할 수 있습니다.');
+  fail('지금은 돌림판 돌리기, 생활 선택, 카드 사용, 부채 상환만 할 수 있습니다.');
 }
 
 function runCheck(g, p, chk, ctx, title, text, isRetry = false) {
-  const { m, notes } = checkMod(p, chk.stat, chk);
+  const { sides, mod, target, notes } = checkDetails(g, p, chk);
   if (hasStatus(p, 'cheered')) p.statuses = p.statuses.filter(s => s.id !== 'cheered');
-  const d = randInt(g.rng, 1, 6);
-  const ok = d + m >= chk.target;
-  ctx.lines.push(`${isRetry ? '재판정' : '판정'}: 주사위 ${d} + 보정 ${m}${notes.length ? `(${notes.join(', ')})` : ''} = ${d + m} / 목표 ${chk.target} → ${ok ? '성공' : '실패'}`);
+  const d = randInt(g.rng, 1, sides);
+  const ok = d + mod >= target;
+  g.lastRoll = { pid: p.id, v: d, base: d, sides, text: `판정 ${ok ? '성공' : '실패'}`, seq: g.pendingSeq };
+  ctx.lines.push(`${isRetry ? '재판정' : '판정'}: 돌림판 ${d} + 보정 ${mod}${notes.length ? `(${notes.join(', ')})` : ''} = ${d + mod} / 목표 ${target} → ${ok ? '성공' : '실패'}`);
   if (ok) { applyEffects(g, p, chk.success, ctx); return finishAction(g, p, ctx, title, text); }
   if (!isRetry && p.cards.includes('retry')) {
     setPending(g, { kind: 'reroll', pid: p.id, check: chk, ctx, title, text, lastRoll: d });
@@ -988,9 +1084,8 @@ function resolveChoice(g, p, pd, idx) {
         const changing = pd.mode === 'change';
         let cost = changing && !p.turnBuff.referral ? JOB_CHANGE_COST : 0;
         if (j.startCost) cost += j.startCost;
-        if (cost) money(g, p, -cost, changing ? '전직 교육비' : '창업 비용', ctx);
         const rank = changing && p.turnBuff.referral && j.ranks.length > 1 ? 1 : 0;
-        setJob(g, p, v, rank, ctx, rank ? '추천서로 2단계 시작' : '');
+        takeJob(g, p, v, rank, cost, ctx, changing ? '전직 교육비' : '창업 비용');
       }
       ctx.after = null;
       return finishAction(g, p, ctx, title, text);
@@ -1016,15 +1111,16 @@ function actSimul(g, pid, a) {
   const o = opts[a.index];
   if (!o) fail('없는 선택지입니다.');
   if (o.disabled) fail(`선택할 수 없습니다: ${o.disabled}`);
-  pd.responses[pid] = pd.sub === 'order' ? randInt(g.rng, 1, 6) : a.index;
+  const sides = wheelSides(g);
+  pd.responses[pid] = pd.sub === 'order' ? randInt(g.rng, 1, sides) : a.index;
   if (awaiting(g).length) return;
   if (pd.sub === 'order') {
     const groups = pd.groups.flatMap(group => {
       if (group.length === 1) return [group];
-      return [6, 5, 4, 3, 2, 1].map(die => group.filter(id => pd.responses[id] === die)).filter(group => group.length);
+      return Array.from({ length: sides }, (_, i) => group.filter(id => pd.responses[id] === sides - i)).filter(group => group.length);
     });
     const result = pd.who.map(id => `${P(g, id).name} ${pd.responses[id]}`).join(' · ');
-    log(g, null, `순서 주사위 결과 — ${result}`, 'system');
+    log(g, null, `순서 돌림판 결과 — ${result}`, 'system');
     for (const id of pd.who) (g.orderRolls[id] ||= []).push(pd.responses[id]);
     if (groups.some(group => group.length > 1)) return presentOrder(g, groups, `${result} — 동점자만 다시 굴립니다.`);
     g.order = groups.flat();
@@ -1055,9 +1151,8 @@ function actSimul(g, pid, a) {
     for (const id of g.order) {
       const p = P(g, id); const o = pd.perPlayer[id][pd.responses[id]];
       const ctx = { lines: [], cause: '첫 직업' };
-      if (JOBS[o.value].startCost) money(g, p, -JOBS[o.value].startCost, '창업 비용', ctx);
-      setJob(g, p, o.value, 0, ctx);
-      lines.push(`${p.name}: ${JOBS[o.value].name}`);
+      takeJob(g, p, o.value, 0, JOBS[o.value].startCost, ctx, '창업 비용');
+      lines.push(`${p.name}: ${JOBS[p.job.id].name}${ctx.lines.length ? ' · ' + ctx.lines.join(' / ') : ''}`);
       log(g, id, `${p.name} 첫 직업`, 'event', ctx.lines);
     }
     feed(g, null, '첫 직업 결정', '', lines, 'system');
@@ -1070,11 +1165,11 @@ function actSimul(g, pid, a) {
   }
 }
 
-function presentOrder(g, groups, text = '모두 주사위를 굴립니다. 높은 숫자부터 시작하고, 동점자끼리 다시 굴립니다.') {
+function presentOrder(g, groups, text = '모두 돌림판을 돌립니다. 높은 숫자부터 시작하고, 동점자끼리 다시 굴립니다.') {
   g.orderRolls ||= {};
   setPending(g, { kind: 'simul', sub: 'order', groups, title: '시작 순서 정하기', text,
     who: groups.filter(group => group.length > 1).flat(), responses: {},
-    options: [{ label: '순서 주사위 굴리기', default: true }] });
+    options: [{ label: '순서 돌림판 돌리기', default: true }] });
 }
 
 // 테스트 전용 내부 함수 노출

@@ -4,7 +4,7 @@
 export const STATS = { smart: '지성', body: '체력', sense: '감성', social: '사교' };
 export const STAT_KEYS = Object.keys(STATS);
 export const STAT_MAX = 12;
-export const STAGES = { growth: '성장기', early: '성인 전반', late: '성인 후반' };
+export const STAGES = { growth: '성장기', early: '성인 전반', late: '성인 후반', senior: '노년기' };
 
 export const PACKS = {
   extraJobs: { name: '추가 진로', desc: '의사·크리에이터·스마트팜 농부 직업과 각 직업 전용 사건이 추가됩니다.' },
@@ -18,12 +18,16 @@ export const PLAYER_MARKS = ['●', '▲', '■', '◆', '★', '♥', '♣', '�
 
 // ---------- 직업 ----------
 // type: stable(조건 충족 승진) / challenge(판정 승진) / growth(성과 누적 승진) / free(아르바이트)
+const career = (name, req, ranks, salary, stat, target, desc, milestone) => ({
+  name, type: 'challenge', req, ranks, salary, promo: { stat, target }, desc, milestone,
+});
+
 export const JOBS = {
   office: { name: '회사원', type: 'stable', req: { smart: 3, social: 2 }, ranks: ['사원', '대리', '과장', '부장', '임원'], salary: [30, 39, 51, 65, 82], promo: { stats: ['smart', 'social'], sum: [7, 9, 11, 13] }, desc: '두 능력 합이 기준을 넘으면 월급날 자동 승진. 구조조정 위험이 조금 있다.' },
   civil: { name: '공무원', type: 'stable', req: { smart: 4 }, ranks: ['9급', '7급', '5급', '과장', '국장'], salary: [28, 34, 42, 52, 66], promo: { stats: ['smart'], sum: [5, 6, 8, 10] }, safe: true, desc: '실직하지 않는 안정 직업. 월급 상승폭은 작다.' },
   nurse: { name: '간호사', type: 'stable', req: { body: 3, social: 3 }, ranks: ['신규', '일반', '책임', '수간호사', '간호부장'], salary: [33, 42, 53, 66, 81], promo: { stats: ['body', 'social'], sum: [7, 9, 11, 14] }, desc: '체력과 사교 합으로 승진. 야간 근무 사건이 있다.' },
   teacher: { name: '교사', type: 'stable', req: { smart: 4, social: 3 }, degree: true, ranks: ['신규 교사', '담임', '부장 교사', '교감', '교장'], salary: [30, 38, 48, 60, 74], promo: { stats: ['smart', 'social'], sum: [9, 11, 13, 15] }, safe: true, desc: '학위 필요. 실직하지 않으며 추억을 얻는 사건이 많다.' },
-  athlete: { name: '운동선수', type: 'challenge', req: { body: 5 }, ranks: ['연습생', '2군', '1군', '스타', '전설'], salary: [15, 35, 70, 120, 180], promo: { stat: 'body', target: [6, 8, 10, 12] }, desc: '월급날·직업 칸에서 승진 도전(주사위+체력). 연속 2회 실패 시 강등. 성인 후반에 은퇴 사건.' },
+  athlete: { name: '운동선수', type: 'challenge', req: { body: 5 }, ranks: ['연습생', '2군', '1군', '스타', '전설'], salary: [15, 35, 70, 120, 180], promo: { stat: 'body', target: [6, 8, 10, 12] }, desc: '월급날·직업 칸에서 승진 도전(돌림판+체력). 연속 2회 실패 시 강등. 성인 후반에 은퇴 사건.' },
   musician: { name: '뮤지션', type: 'challenge', req: { sense: 5 }, ranks: ['버스커', '인디', '데뷔', '히트메이커', '레전드'], salary: [12, 30, 65, 115, 170], promo: { stat: 'sense', target: [6, 8, 10, 12] }, desc: '감성으로 승진 도전. 대박과 슬럼프가 극단적이다.' },
   founder: { name: '창업가', type: 'challenge', req: { social: 3, sense: 3 }, startCost: 60, ranks: ['예비 창업', '스타트업', '성장 기업', '중견 기업', '유니콘'], salary: [23, 39, 65, 107, 165], promo: { stat: 'social', target: [5, 7, 9, 12] }, desc: '시작 비용 60. 사교로 투자 유치 도전. 실패하면 폐업 위험.' },
   chef: { name: '요리사', type: 'growth', req: { sense: 2, body: 2 }, ranks: ['보조', '라인 쿡', '수셰프', '셰프', '오너 셰프'], salary: [26, 36, 49, 66, 86], promo: { xp: [3, 6, 10, 15] }, desc: '월급날마다 성과 +1, 직업 사건으로 추가 성과. 성과가 쌓이면 승진.' },
@@ -32,6 +36,14 @@ export const JOBS = {
   doctor: { name: '의사', type: 'stable', pack: 'extraJobs', req: { smart: 7 }, degree: true, ranks: ['인턴', '레지던트', '전문의', '과장', '병원장'], salary: [30, 43, 68, 90, 115], promo: { stats: ['smart', 'body'], sum: [10, 12, 14, 16] }, desc: '학위·지성 7 필요. 초반 월급은 낮고 후반이 높다.' },
   creator: { name: '크리에이터', type: 'challenge', pack: 'extraJobs', req: { sense: 3, social: 3 }, ranks: ['새싹', '실버', '골드', '다이아', '레전드'], salary: [23, 38, 62, 97, 145], promo: { stat: 'sense', target: [5, 7, 9, 12] }, desc: '구독자 판정으로 승진. 논란 사건에 주의.' },
   farmer: { name: '스마트팜 농부', type: 'growth', pack: 'extraJobs', req: { body: 3 }, ranks: ['귀농 1년차', '재배사', '농장주', '브랜드 농장', '농업 법인'], salary: [25, 35, 48, 64, 83], promo: { xp: [3, 6, 10, 15] }, desc: '날씨 사건에 영향. 수확 사건으로 성과가 크게 쌓인다.' },
+  baseball: career('야구선수', { body: 5 }, ['육성선수', '선발', '올스타', '프랜차이즈 스타'], [26, 52, 96, 152], 'body', [9, 12, 15], '트라이아웃을 거쳐 입단하고 타석 성과로 연봉을 높인다.', '타석 테스트'),
+  football: career('축구선수', { body: 4, social: 2 }, ['유망주', '주전', '리그 에이스', '대표팀 주장'], [23, 49, 88, 149], 'body', [9, 12, 15], '팀 플레이로 이적 테스트와 승격 도전에 나선다.', '이적 테스트'),
+  basketball: career('농구선수', { body: 4, sense: 2 }, ['벤치 멤버', '식스맨', '주전', '시즌 MVP'], [24, 48, 83, 142], 'body', [9, 12, 15], '슈팅과 경기 감각을 키워 계약을 갱신한다.', '슈팅 테스트'),
+  swimmer: career('수영선수', { body: 5 }, ['지역 선수', '전국 입상자', '국가대표', '기록 보유자'], [22, 45, 79, 136], 'body', [9, 12, 15], '기록 단축과 컨디션 관리가 중요하다.', '기록 경쟁'),
+  politician: career('정치인', { social: 4, smart: 2 }, ['의정 준비생', '구의원', '광역의원', '국회의원'], [25, 48, 80, 145], 'luck', [7, 8, 9], '선거는 운 판정. 지역 활동 성과를 2점까지 판정에 더한다.', '선거'),
+  actor: career('배우', { sense: 4, social: 2 }, ['단역', '조연', '주연', '흥행 배우'], [22, 45, 85, 151], 'sense', [9, 12, 15], '오디션과 작품 계약에서 배역을 키운다.', '캐스팅 오디션'),
+  idol: career('아이돌', { sense: 4, body: 3 }, ['연습생', '신인', '공연 헤드라이너', '월드투어 스타'], [20, 46, 90, 160], 'luck', [7, 8, 9], '데뷔와 무대 도전은 운 판정. 팬 활동 성과가 판정을 돕는다.', '공연 심사'),
+  carpenter: { name: '가구 제작자', type: 'growth', req: { body: 3, sense: 3 }, ranks: ['견습', '제작자', '공방장', '명장'], salary: [24, 44, 66, 95], promo: { xp: [3, 6, 10] }, desc: '주문 제작 실적과 전시 경험을 쌓아 성장한다.' },
   parttime: { name: '아르바이트', type: 'free', req: {}, ranks: ['아르바이트'], salary: [18], promo: null, desc: '조건 없음. 언제든 재취업 기회로 이어지는 회복 경로.' },
 };
 export const JOB_TYPE_NAMES = { stable: '조건형', challenge: '도전형', growth: '축적형', free: '자유형' };
@@ -43,18 +55,22 @@ export const ASSETS = {
   studio: { name: '원룸 오피스텔', cat: 'home', price: 120, value: 120, income: 4, desc: '월급날 임대 수입 4' },
   apartment: { name: '햇살 아파트', cat: 'home', price: 380, value: 400, income: 0, memory: 1, desc: '가치가 높고 구매 시 추억 +1' },
   shop: { name: '골목 상가', cat: 'biz', price: 260, value: 240, income: 16, desc: '월급날 임대 수입 16' },
-  car: { name: '중고 자동차', cat: 'car', price: 70, value: 40, income: 0, desc: '보유 시 이동 주사위 최소 2' },
+  car: { name: '중고 자동차', cat: 'car', price: 70, value: 40, income: 0, desc: '보유 시 이동 돌림판 최소 2' },
   stock: { name: '우량주 묶음', cat: 'stock', price: 60, value: 60, income: 0, desc: '시장 사건으로 가치 변동' },
   antique: { name: '수상한 골동품', cat: 'treasure', price: 50, value: 50, income: 0, desc: '최종 정산 때 감정(0.2~4배)' },
   islandHouse: { name: '바람섬 별장', cat: 'home', pack: 'special', price: 200, value: 230, income: 8, memory: 1, desc: '섬 전용. 월급날 수입 8, 추억 +1' },
+  orchard: { name: '주말 과수원', cat: 'biz', price: 220, value: 150, income: 24, memory: 1, desc: '정기 수입 24, 구매 시 추억 +1' },
+  workshop: { name: '공유 작업실', cat: 'biz', price: 520, value: 410, income: 42, desc: '정기 임대 수입 42' },
+  bond: { name: '지역 채권', cat: 'stock', price: 100, value: 90, income: 8, desc: '정기 이자 8' },
+  collection: { name: '독립 작가 판화', cat: 'treasure', price: 140, value: 120, memory: 2, desc: '최종 정산 때 감정, 구매 시 추억 +2' },
 };
-export const SHOP_LIST = ['studio', 'apartment', 'shop', 'car', 'stock', 'antique'];
+export const SHOP_LIST = ['studio', 'apartment', 'shop', 'car', 'stock', 'antique', 'orchard', 'workshop', 'bond', 'collection'];
 
 // ---------- 카드 ----------
-// timing: turn(내 차례 시작, 주사위 전) / fail(판정 실패 직후) / passive(자동)
+// timing: turn(내 차례 시작, 돌림판 전) / fail(판정 실패 직후) / passive(자동)
 export const CARDS = {
   dash: { name: '질주', timing: 'turn', desc: '이번 이동 +2', consumesTurn: false },
-  exact: { name: '정조준', timing: 'turn', desc: '이번 이동 칸 수를 1~6 중 직접 선택', needsValue: true },
+  exact: { name: '정조준', timing: 'turn', desc: '이번 돌림판의 기본 이동 수를 직접 선택', needsValue: true },
   lesson: { name: '원데이 클래스', timing: 'turn', desc: '원하는 능력 +1', needsStat: true },
   datePass: { name: '데이트 티켓', timing: 'turn', desc: '만난 사람/연인 호감도 +1 (비용 없음)' },
   cheer: { name: '응원 편지', timing: 'turn', desc: '다른 플레이어 1명에게 "응원받음"(다음 판정 +2) 부여', needsTarget: true },
@@ -62,9 +78,15 @@ export const CARDS = {
   comeback: { name: '오뚝이', timing: 'turn', desc: '현금 +80, 번아웃·실연 해제. 현금 50 미만이거나 무직일 때만' },
   retry: { name: '다시 한 번', timing: 'fail', desc: '실패한 판정을 한 번 다시 굴린다' },
   insurance: { name: '생활 보험', timing: 'passive', desc: '다음 지출 사건의 손실을 절반으로 줄인다(자동)' },
+  stipend: { name: '생활 지원금', timing: 'turn', desc: '현금 +45', effects: [{ cash: 45 }] },
+  respite: { name: '재충전 휴가', timing: 'turn', desc: '불리한 상태 해제(신용 경고 제외), 추억 +1', effects: [{ clearBad: true }, { memory: 1 }] },
+  portfolio: { name: '성과 포트폴리오', timing: 'turn', desc: '직업 성과 +2', requiresJob: true, effects: [{ xp: 2 }] },
+  workshop: { name: '동네 교실', timing: 'turn', desc: '지성 +1, 사교 +1', effects: [{ stat: { smart: 1, social: 1 } }] },
+  mentoring: { name: '진로 상담권', timing: 'turn', desc: '자녀 진로 지원을 마치지 않은 자녀 1명에게 진로 지원', requiresChildCareer: true, effects: [{ childCareer: 1 }] },
+  familyTrip: { name: '나들이 초대권', timing: 'turn', desc: '추억 +2, 파트너 호감도 +1', effects: [{ memory: 2 }, { affection: 1 }] },
 };
 export const HAND_LIMIT = 5;
-export const RANDOM_CARD_POOL = ['dash', 'exact', 'lesson', 'datePass', 'cheer', 'retry', 'insurance', 'referral', 'dash', 'retry', 'lesson'];
+export const RANDOM_CARD_POOL = ['dash', 'exact', 'lesson', 'datePass', 'cheer', 'retry', 'insurance', 'referral', 'dash', 'retry', 'lesson', 'stipend', 'respite', 'portfolio', 'workshop', 'mentoring', 'familyTrip'];
 
 // ---------- 상태 ----------
 // 같은 상태를 다시 얻으면 남은 턴을 큰 값으로 갱신(중첩 없음). 턴 수는 본인 차례가 끝날 때 1 감소.
@@ -108,19 +130,96 @@ export const SPACE_TYPES = {
   card: { name: '카드', icon: '🃏' },
   allowance: { name: '용돈', icon: '🪙' },
   payday: { name: '월급날', icon: '💰' },
+  support: { name: '생활비 정산', icon: '💌' },
   job: { name: '직장', icon: '💼' },
   love: { name: '인연', icon: '💗' },
   shop: { name: '마켓', icon: '🏠' },
   together: { name: '모두의 광장', icon: '🎪' },
   island: { name: '바람섬', icon: '🏝' },
   gate: { name: '관문', icon: '⛩' },
-  goal: { name: '은퇴', icon: '🏁' },
+  goal: { name: '인생 결산', icon: '🏁' },
 };
 
 // ---------- 사건 ----------
 // when: 발생 조건 / weight: 가중치 / once: 1회만 / cooldown: 재발생까지 내 차례 수 / pack: 콘텐츠 팩
-// options[].check: { stat, target } 주사위(1~6)+능력 >= target 이면 성공
+// options[].check: 돌림판 결과 + 보정이 target 이상이면 성공
+const sportsAndShowEvents = [
+  ['baseball', '스카우트가 지켜보는 타석', '변화구에 맞춰 타이밍을 조정할 기회다.', '정확한 타격을 연습한다', 24, [{ stat: { body: 1 } }]],
+  ['football', '원정 경기 직전', '감독이 낯선 포지션에서 뛰어 보겠냐고 물었다.', '팀 전술을 분석한다', 22, [{ stat: { smart: 1 } }]],
+  ['basketball', '승부를 가르는 한 슛', '새로운 슛 동작을 훈련할 기회가 왔다.', '슈팅 클리닉에 간다', 25, [{ stat: { sense: 1 } }]],
+  ['swimmer', '기록회 초대', '페이스를 올릴지, 체력을 아낄지 결정해야 한다.', '회복 훈련을 받는다', 20, [{ clearBad: true }, { stat: { body: 1 } }]],
+  ['politician', '골목 주민 간담회', '지역 문제를 직접 듣고 의정 활동을 설명할 자리다.', '공개 간담회를 연다', 30, [{ xp: 1 }, { stat: { social: 1 } }]],
+  ['actor', '새 작품 공개 오디션', '평소와 다른 장르의 대본이 도착했다.', '연기 코치를 만난다', 30, [{ stat: { sense: 1 } }]],
+  ['idol', '팬들과 만드는 무대', '팬 행사와 새로운 무대 심사가 같은 날 열렸다.', '팬 미팅을 연다', 30, [{ xp: 1 }, { memory: 1 }]],
+].map(([jobId, title, text, label, cost, effects]) => ({
+  id: 'career_' + jobId, title, text, spaces: ['job', 'event'], stages: ['early', 'late'],
+  when: { jobId }, cooldown: 2, weight: 4,
+  options: [{ label: JOBS[jobId].milestone + '에 도전한다', promoCheck: true }, { label, cost, effects }, { label: '기본기를 다진다', effects: [{ xp: 1 }], default: true }],
+}));
+
 export const EVENTS = [
+  ...sportsAndShowEvents,
+  { id: 'g_maker_fair', spaces: ['art', 'study', 'event'], stages: ['growth'], title: '학교 발명 장터', text: '친구들과 쓸모 있는 물건을 하나 만들어 전시한다.', options: [
+    { label: '설계를 맡는다', effects: [{ stat: { smart: 1, sense: 1 } }], default: true },
+    { label: '관람객에게 설명한다', effects: [{ stat: { social: 2 } }] },
+  ] },
+  { id: 'g_team_relay', spaces: ['play', 'friend'], stages: ['growth'], title: '반 대항 이어달리기', text: '달리기와 응원단 중 어떤 역할을 맡을까?', options: [
+    { label: '주자로 참가한다', check: { stat: 'body', target: 6 }, success: [{ stat: { body: 2 } }], fail: [{ stat: { body: 1 } }], default: true },
+    { label: '응원 구호를 만든다', effects: [{ stat: { social: 1, sense: 1 } }] },
+  ] },
+  { id: 'g_library_friends', spaces: ['friend', 'study'], stages: ['growth'], title: '방과 후 책 교환', text: '서로 가장 좋아하는 책을 교환한다.', effects: [{ stat: { smart: 1, social: 1 } }], auto: true },
+  { id: 'g_forgotten_project', spaces: ['risk'], stages: ['growth'], title: '두고 온 과제', text: '집에 과제를 두고 왔다. 남은 시간에 어떻게 할까?', options: [
+    { label: '쉬는 시간에 다시 만든다', effects: [{ stat: { smart: 1 } }, { status: 'burnout', turns: 1 }], default: true },
+    { label: '다음에 제출한다', effects: [{ cash: -6 }] },
+  ] },
+  { id: 'a_skill_exchange', spaces: ['study', 'event'], stages: ['early'], title: '주말 기술 교환', text: '각자 잘하는 기술을 이웃에게 가르친다.', options: [
+    { label: '교환 수업에 등록한다', cost: 24, effects: [{ stat: { smart: 1, sense: 1 } }, { xp: 1 }] },
+    { label: '무료 강좌를 듣는다', effects: [{ stat: { smart: 1 } }], default: true },
+  ] },
+  { id: 'a_field_project', spaces: ['event', 'job'], stages: ['early'], when: { hasJob: true }, title: '현장 프로젝트 제안', text: '외부 팀과 단기 프로젝트를 맡을 기회가 왔다.', options: [
+    { label: '책임자로 지원한다', check: { stat: 'social', target: 8 }, success: [{ xp: 2 }, { raise: 8 }], fail: [{ status: 'burnout', turns: 1 }] },
+    { label: '팀원으로 돕는다', effects: [{ xp: 1 }], default: true },
+  ] },
+  { id: 'a_neighborhood_gathering', spaces: ['love', 'event'], stages: ['early'], title: '이웃 식탁', text: '새 이웃들이 각자 요리를 가져와 모인다.', options: [
+    { label: '직접 만든 요리를 가져간다', cost: 16, effects: [{ stat: { social: 1 } }, { memory: 2 }] },
+    { label: '정리를 돕는다', effects: [{ memory: 1 }], default: true },
+  ] },
+  { id: 'a_late_mentorship', spaces: ['job', 'study'], stages: ['late'], when: { hasJob: true }, title: '후배의 첫 발표', text: '후배가 중요한 발표를 준비하며 도움을 청했다.', options: [
+    { label: '발표를 함께 준비한다', effects: [{ xp: 2 }, { memory: 1 }], default: true },
+    { label: '실무 교육을 연다', cost: 40, effects: [{ xp: 3 }, { raise: 10 }] },
+  ] },
+  { id: 'a_late_home_repairs', spaces: ['event', 'risk'], stages: ['late'], when: { hasAssetCat: 'home' }, title: '오래된 집의 수리', text: '작은 문제를 발견했다. 보수 공사를 할 수 있다.', options: [
+    { label: '지금 수리한다', cost: 65, effects: [{ assetValue: { cat: 'home', pct: 10 } }] },
+    { label: '간단히 보완한다', effects: [{ cash: -15 }], default: true },
+  ] },
+  { id: 'a_late_family_camp', spaces: ['love', 'lucky'], stages: ['late'], title: '가족 캠핑', text: '오랜만에 일정을 맞춰 한자리에 모였다.', options: [
+    { label: '숲속 숙소를 예약한다', cost: 60, effects: [{ memory: 4 }, { clearBad: true }] },
+    { label: '동네 공원에서 만난다', effects: [{ memory: 1 }], default: true },
+  ] },
+  { id: 'j_carpenter_order', spaces: ['job', 'event'], stages: ['early', 'late'], when: { jobId: 'carpenter' }, title: '맞춤 가구 주문', text: '오래 쓰는 가구를 찾는 손님이 작업실을 방문했다.', options: [
+    { label: '도면부터 함께 만든다', cost: 26, effects: [{ xp: 3 }, { cash: 35 }] },
+    { label: '기존 제품을 손본다', effects: [{ xp: 1 }], default: true },
+  ] },
+  { id: 's_family_dinner', spaces: ['love', 'event'], stages: ['senior'], when: { minChildren: 1 }, title: '자녀와의 저녁 식사', text: '독립한 자녀와 오랜만에 만나 식탁을 차렸다.', options: [
+    { label: '함께 식사를 준비한다', effects: [{ memory: 2 }], default: true },
+    { label: '가족 모임 비용을 보탠다', cost: 48, effects: [{ memory: 4 }] },
+  ] },
+  { id: 's_club', spaces: ['event', 'love'], stages: ['senior'], title: '동네 취미 모임', text: '동네에서 새로 만든 모임에 초대받았다.', options: [
+    { label: '동호회 수업을 듣는다', cost: 32, effects: [{ memory: 3 }, { stat: { social: 1 } }] },
+    { label: '가볍게 인사한다', effects: [{ memory: 1 }], default: true },
+  ] },
+  { id: 's_exhibit', spaces: ['lucky', 'event'], stages: ['senior'], title: '동네 사진 전시회', text: '오랜 시간 모은 사진을 전시해 보자는 제안이 왔다.', options: [
+    { label: '작품집을 만든다', cost: 40, check: { stat: 'sense', target: 8 }, success: [{ memory: 5 }, { cash: 60 }], fail: [{ memory: 2 }] },
+    { label: '사진 한 장을 건넨다', effects: [{ memory: 2 }], default: true },
+  ] },
+  { id: 's_rain', spaces: ['risk'], stages: ['senior'], title: '빗물에 젖은 창고', text: '갑작스러운 비에 창고를 정리해야 한다.', options: [
+    { label: '수리 기사에게 맡긴다', cost: 45, effects: [{ memory: 1 }] },
+    { label: '이웃에게 도움을 청한다', check: { stat: 'social', target: 7 }, success: [{ memory: 1 }], fail: [{ cash: -35 }], default: true },
+  ] },
+  { id: 's_exchange', spaces: ['love', 'lucky'], stages: ['senior'], title: '오래된 친구의 편지', text: '친구가 지난 시절을 떠올리며 편지를 보냈다.', options: [
+    { label: '작은 여행을 함께 계획한다', cost: 55, effects: [{ memory: 4 }, { clearBad: true }] },
+    { label: '답장을 보낸다', effects: [{ memory: 1 }, { card: 'familyTrip' }], default: true },
+  ] },
   // ===== 성장기: 배움 =====
   { id: 'g_study_quiz', spaces: ['study'], stages: ['growth'], title: '받아쓰기 대회', text: '반 대표로 받아쓰기 대회에 나가게 되었다.', options: [
     { label: '밤새 연습한다', check: { stat: 'smart', target: 6 }, success: [{ stat: { smart: 2 } }, { memory: 1 }], fail: [{ stat: { smart: 1 } }] , default: true },
@@ -235,7 +334,7 @@ export const EVENTS = [
     { label: '기부로 대신', cost: 20, effects: [{ memory: 1 }, { card: 'random' }] },
   ] },
   { id: 'a_ev_lottery', spaces: ['event'], stages: ['early', 'late'], cooldown: 4, title: '복권 한 장', text: '편의점에서 복권을 살까 고민된다.', options: [
-    { label: '산다 (5)', cost: 5, check: { stat: 'luck', target: 6 }, success: [{ cash: 60 }], fail: [], desc: '주사위 6이 나오면 +60' },
+    { label: '산다 (5)', cost: 5, check: { stat: 'luck', target: 6 }, success: [{ cash: 60 }], fail: [], desc: '판정에 성공하면 +60' },
     { label: '사지 않는다', effects: [], default: true },
   ] },
   { id: 'a_ev_parents', spaces: ['event'], stages: ['late'], title: '부모님 건강', text: '부모님이 건강 검진에서 재검 판정을 받으셨다.', options: [
@@ -312,7 +411,7 @@ export const EVENTS = [
     { label: '조금 더 기다린다', effects: [{ affection: 1 }] },
   ] },
   { id: 'a_love_family', spaces: ['love'], stages: ['early', 'late'], when: { relation: ['married'] }, cooldown: 2, title: '가족 회의', text: '{partner}님과 앞으로의 가족 계획을 이야기했다.', options: [
-    { label: '아이를 갖자', when: { maxChildren: 1 }, effects: [{ child: 1 }], desc: '자녀 +1 (월급날마다 양육비 6, 정산 +60·추억)' },
+    { label: '아이를 갖자', effects: [{ child: 1 }], desc: '자녀 +1 (은퇴 전 월급날마다 양육비 6, 정산 +60·추억)' },
     { label: '둘만의 여행', cost: 30, effects: [{ memory: 2 }], default: true },
     { label: '반려동물 입양', when: { noPet: true }, effects: [{ pet: true }, { memory: 1 }] },
   ] },
@@ -327,7 +426,7 @@ export const EVENTS = [
     { label: '돌아가기', cancel: true, default: true },
   ] },
   { id: 'a_life_family', turnOnly: true, spaces: ['love'], stages: ['early', 'late'], when: { relation: ['married'] }, title: '가족과 함께', text: '{partner}님과 가족 계획을 세운다.', options: [
-    { label: '아이를 맞이한다', when: { maxChildren: 1 }, effects: [{ child: 1 }], desc: '자녀 +1 · 월급날 양육비 6 · 정산 +60' },
+    { label: '아이를 맞이한다', effects: [{ child: 1 }], desc: '자녀 +1 · 은퇴 전 월급날 양육비 6 · 정산 +60' },
     { label: '가족 사진을 찍는다', cost: 20, effects: [{ memory: 2 }, { affection: 1 }] },
     { label: '둘이서 여행을 간다', cost: 45, effects: [{ memory: 3 }, { clearBad: true }] },
     { label: '돌아가기', cancel: true, default: true },
@@ -336,6 +435,7 @@ export const EVENTS = [
     { label: '교육비를 지원한다', cost: 35, when: { notFlag: 'childEducation' }, effects: [{ flag: 'childEducation' }, { childBoost: 2 }], desc: '자녀 정산 보너스 +60 · 장학금·취업 선택지 열림' },
     { label: '장학금에 지원한다', when: { flag: 'childEducation', notFlag: 'childScholarship', childReady: true }, effects: [{ flag: 'childScholarship' }, { cash: 45 }] },
     { label: '취업 준비를 돕는다', cost: 25, when: { flag: 'childEducation', notFlag: 'childWorking', childReady: true }, effects: [{ flag: 'childWorking' }, { memory: 1 }], desc: '이후 월급날마다 자녀 생활비 지원 +18 · 추억 +1' },
+    { label: '자녀 한 명의 진로를 지원한다', cost: 35, when: { childCareerAvailable: true }, effects: [{ childCareer: 1 }], desc: '진로 지원 인원 +1 · 해당 자녀의 노년기 지원금 +8' },
     { label: '돌아가기', cancel: true, default: true },
   ] },
   { id: 'a_child_fair', spaces: ['love', 'event', 'lucky'], stages: ['early', 'late'], when: { minChildren: 1 }, once: true, title: '가족 벼룩시장', text: '{child}와 함께 안 쓰는 물건을 팔아 보기로 했다.', options: [

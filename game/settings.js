@@ -1,14 +1,15 @@
 // 방 설정, 프리셋, 예상 플레이타임 (서버·클라이언트 공용)
 
-export const LENGTH_LIMITS = { growth: [8, 30], early: [10, 40], late: [10, 40] };
-export const AVG_MOVE = 3.4; // 주사위 평균 3.5 - 강제 정지·분기 손실 보정
+export const LENGTH_LIMITS = { growth: [8, 42], early: [10, 60], late: [10, 60], senior: [8, 42] };
+export const AVG_MOVE = 5.1; // 돌림판 평균 5.5에서 강제 정지 손실 보정
+export const wheelSides = game => game.settings.lengths.senior ? 10 : 6;
 export const TIME_LIMITS = [0, 30, 60, 120];
 export const SPEEDS = { slow: '느리게', normal: '보통', fast: '빠르게', instant: '즉시' };
 
 export const PRESETS = {
-  short: { name: '짧은 여정', settings: { startStage: 'adult', lengths: { growth: 12, early: 16, late: 16 }, packs: { extraJobs: false, special: false, joint: true, extra: false } } },
-  standard: { name: '기본 여정', settings: { startStage: 'growth', lengths: { growth: 16, early: 25, late: 23 }, packs: { extraJobs: true, special: false, joint: true, extra: true } } },
-  long: { name: '긴 여정', settings: { startStage: 'growth', lengths: { growth: 25, early: 36, late: 34 }, packs: { extraJobs: true, special: true, joint: true, extra: true } } },
+  short: { name: '짧은 여정', settings: { startStage: 'adult', lengths: { growth: 16, early: 22, late: 22, senior: 12 }, packs: { extraJobs: false, special: false, joint: true, extra: false } } },
+  standard: { name: '기본 여정', settings: { startStage: 'growth', lengths: { growth: 22, early: 34, late: 32, senior: 20 }, packs: { extraJobs: true, special: false, joint: true, extra: true } } },
+  long: { name: '긴 여정', settings: { startStage: 'growth', lengths: { growth: 34, early: 50, late: 48, senior: 32 }, packs: { extraJobs: true, special: true, joint: true, extra: true } } },
 };
 
 export function defaultSettings() {
@@ -39,7 +40,7 @@ export function normalizeSettings(input) {
     skipRepeat: !!s.skipRepeat,
     timeLimit: TIME_LIMITS.includes(Number(s.timeLimit)) ? Number(s.timeLimit) : 0,
   };
-  for (const k of ['growth', 'early', 'late']) {
+  for (const k of Object.keys(LENGTH_LIMITS)) {
     const [lo, hi] = LENGTH_LIMITS[k];
     out.lengths[k] = clampInt(s.lengths?.[k], lo, hi, d.lengths[k]);
   }
@@ -64,7 +65,8 @@ export function stageTurns(settings) {
   const career = s.startStage === 'growth' ? 7 : 0; // 진로 갈래길과 첫 직장
   const early = Math.ceil((s.lengths.early + adultForkCount(s.lengths.early) * 3 + career + extra) / AVG_MOVE);
   const late = Math.ceil((s.lengths.late + adultForkCount(s.lengths.late) * 3 + 2 + extra) / AVG_MOVE);
-  return { growth, early, late, total: growth + early + late };
+  const senior = Math.ceil((s.lengths.senior + 2) / AVG_MOVE);
+  return { growth, early, late, senior, total: growth + early + late + senior };
 }
 
 // 예상 플레이타임(분) 범위

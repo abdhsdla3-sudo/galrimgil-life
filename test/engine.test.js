@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, restoreGame, act, awaiting, defaultActionFor, P, shareAmounts, settlementFor, successProb, jobOptions, _internal } from '../game/engine.js';
-import { presetSettings, normalizeSettings, estimateMinutes } from '../game/settings.js';
+import { createGame, restoreGame, act, awaiting, defaultActionFor, P, shareAmounts, settlementFor, successProb, jobOptions, jobSalary, _internal } from '../game/engine.js';
+import { presetSettings, normalizeSettings, estimateMinutes, wheelSides } from '../game/settings.js';
 import { playToEnd } from './bot.js';
 
 const strip = (g) => JSON.stringify(g);
@@ -18,7 +18,7 @@ test('2/4/8/12명 × 모든 프리셋이 시작부터 정산까지 완주', () =
     const { g } = playToEnd(n, presetSettings(preset), 77 + n);
     assert.equal(g.phase, 'over');
     assert.equal(g.results.length, n);
-    assert.ok(g.players.every(p => p.finished));
+    assert.ok(g.players.every(p => p.finished && p.retired && !p.job));
     const orders = g.players.map(p => p.finishOrder).sort((a, b) => a - b);
     assert.deepEqual(orders, Array.from({ length: n }, (_, i) => i + 1));
   }
@@ -60,7 +60,7 @@ test('잘못된 차례·허용되지 않은 행동은 거부되고 상태가 바
   const other = turnPid === 'a' ? 'b' : 'a';
   const before = strip(g);
   assert.throws(() => act(g, other, { type: 'roll' }), /차례가 아닙니다/);
-  assert.throws(() => act(g, turnPid, { type: 'choose', index: 0 }), /주사위/);
+  assert.throws(() => act(g, turnPid, { type: 'choose', index: 0 }), /돌림판/);
   assert.throws(() => act(g, turnPid, { type: 'useCard', index: 9 }), /없는 카드/);
   assert.throws(() => act(g, turnPid, { type: 'repay', amount: 0 }), /금액/);
   assert.equal(strip(g), before);
@@ -101,7 +101,7 @@ test('필수 정지: 관문 칸에서 남은 이동이 사라지고 분기에서
 
 test('시작 순서는 입장 순서와 무관하고 동점자만 다시 굴림', () => {
   const members = ['a', 'b', 'c', 'd'].map(id => ({ id, name: id }));
-  const g = createGame(members, presetSettings('short'), 3);
+  const g = createGame(members, presetSettings('short'), 2);
   while (g.pending.sub !== 'order') advance(g);
   for (const id of g.pending.who) act(g, id, defaultActionFor(g, id));
   const rolls = Object.fromEntries(Object.entries(g.orderRolls).map(([id, values]) => [id, values[0]]));
@@ -116,6 +116,58 @@ test('시작 순서는 입장 순서와 무관하고 동점자만 다시 굴림'
   });
   assert.deepEqual(g.order, expected);
   assert.equal(g.pending.pid, g.order[0]);
+});
+
+test('정지 관문에서 월급을 받고 은퇴한 뒤 자녀 지원만 정산한다', () => {
+  const g = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], presetSettings('short'), 7);
+  finishSetup(g);
+  const p = P(g, g.pending.pid);
+  const nodes = Object.values(g.board.nodes);
+  const gate = nodes.find(n => n.gate === 'retire');
+  p.pos = nodes.find(n => n.next.length === 1 && n.next[0] === gate.id).id;
+  p.job = { id: 'office', rank: 4, xp: 0, fails: 0 };
+  p.cash = 1000;
+  p.debt = 0;
+  p.children = ['A', 'B', 'C'];
+  p.childCareer = 2;
+  const ctx = { lines: [] };
+  for (let i = 0; i < 8; i++) _internal.payday(g, p, ctx, false);
+  assert.ok(jobSalary(p) > 82);
+  const before = p.cash;
+  const salary = jobSalary(p);
+  p.cards = ['exact'];
+  assert.throws(() => act(g, p.id, { type: 'useCard', index: 0, value: 11 }), /1~10/);
+  act(g, p.id, { type: 'useCard', index: 0, value: 10 });
+  act(g, p.id, { type: 'roll' });
+  assert.equal(g.lastRoll.base, 10);
+  assert.equal(p.pos, gate.id);
+  assert.equal(p.cash, before + salary - 18);
+  assert.equal(p.job, null);
+  assert.equal(p.retiredJob.rank, 4);
+  const retirementCash = p.cash;
+  _internal.payday(g, p, { lines: [] }, false);
+  assert.equal(p.cash - retirementCash, 3 * 12 + 2 * 8);
+  assert.ok(settlementFor(g, p, () => 1).rows.some(([label, amount]) => label.startsWith('최종 직급') && amount === 160));
+});
+
+test('가족 계획은 세 번째 자녀 이후에도 유지되고 돌림판 크기는 저장된 게임을 따른다', () => {
+  const g = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], presetSettings('short'), 7);
+  finishSetup(g);
+  const p = P(g, g.pending.pid);
+  p.relation = { state: 'married', partner: '가람', affection: 5 };
+  p.children = ['A', 'B', 'C'];
+  act(g, p.id, { type: 'life' });
+  act(g, p.id, { type: 'choose', index: g.pending.options.findIndex(o => o.value === 'a_life_family') });
+  const child = g.pending.options.findIndex(o => o.label === '아이를 맞이한다' && !o.disabled);
+  assert.ok(child >= 0);
+  act(g, p.id, { type: 'choose', index: child });
+  assert.equal(p.children.length, 4);
+  assert.equal(successProb(2, 8, 10), 0.5);
+  assert.equal(wheelSides(g), 10);
+  const previous = structuredClone(g);
+  delete previous.settings.lengths.senior;
+  restoreGame(previous);
+  assert.equal(wheelSides(previous), 6);
 });
 
 test('추천서로 아르바이트에 전직해도 유효한 직급과 월급을 받음', () => {
@@ -246,7 +298,7 @@ test('같은 초기 능력에서 서로 다른 진로·전략이 다른 결과�
   const jobs = new Set();
   for (let s = 0; s < 30; s++) {
     const { g } = playToEnd(4, presetSettings('standard'), 300 + s, { style: (pid) => ['random', 'money', 'love', 'default'][Number(pid.slice(1))] });
-    for (const p of g.players) { if (p.job) jobs.add(p.job.id); styles.add(`${p.relation.state}`); }
+    for (const p of g.players) { if (p.retiredJob) jobs.add(p.retiredJob.id); styles.add(`${p.relation.state}`); }
   }
   assert.ok(jobs.size >= 8, `직업 다양성 ${jobs.size}`);
   assert.ok(styles.has('married') && styles.has('single'));

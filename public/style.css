@@ -171,10 +171,17 @@ label.inline > input, label.inline > select { display: inline-block; width: auto
 .turn-banner.mine .tb-main { font-size: 2.6em; }
 .tb-sub { color: var(--muted); }
 @keyframes bannerin { from { transform: scale(.5); opacity: 0; } }
-.dice-pop { position: absolute; left: 78%; top: 30%; transform: translate(-50%, -50%); background: #fff; border: 4px solid var(--pc, var(--accent)); border-radius: 18px; padding: 10px 24px; text-align: center; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); animation: diceroll .45s ease-out; }
+.wheel-pop { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(18rem, 95%); background: #fffdf8; border: 4px solid var(--pc, var(--accent)); border-radius: 18px; padding: 10px 16px; text-align: center; box-shadow: 0 10px 30px #0006; }
 .dp-who { display: flex; align-items: center; justify-content: center; gap: 4px; font-family: 'Jua', sans-serif; }
-.die { font-family: 'Jua', sans-serif; font-size: 3.4em; color: var(--accent-d); line-height: 1.1; }
-@keyframes diceroll { 0% { transform: translate(-50%, -50%) rotate(-200deg) scale(.3); } 70% { transform: translate(-50%, -50%) rotate(12deg) scale(1.1); } }
+.wheel-frame { position: relative; width: min(10rem, 36vh, 80%); aspect-ratio: 1; margin: .65rem auto .25rem; }
+.wheel-pointer { position: absolute; z-index: 1; top: -.35rem; left: 50%; transform: translateX(-50%); border: .55rem solid transparent; border-top: .95rem solid #fbe17b; filter: drop-shadow(0 1px 2px #000); }
+.wheel-disc { width: 100%; height: 100%; position: relative; border: .25rem solid #513427; border-radius: 50%; box-shadow: inset 0 0 0 2px #fff5bd, 0 3px 0 #a07a49; animation: wheel-spin var(--spin-duration) cubic-bezier(.12,.6,.2,1); }
+.wheel-disc span { position: absolute; transform: translate(-50%, -50%); color: white; font: 1rem 'Jua', sans-serif; text-shadow: 0 1px 2px #000; }
+.wheel-disc::after { content: ''; position: absolute; inset: 40%; border-radius: 50%; background: #fff4cb; border: 2px solid #513427; }
+.wheel-result { animation: wheel-reveal 0s var(--spin-duration) both; }
+.wheel-result strong { font: 1.7rem 'Jua', sans-serif; color: var(--accent-d); }
+@keyframes wheel-spin { from { transform: rotate(0deg); } }
+@keyframes wheel-reveal { from { opacity: 0; } to { opacity: 1; } }
 
 /* 사건 결과 카드 (보드 위 가운데) */
 @keyframes evtin { from { transform: translateY(20px) scale(.85); opacity: 0; } }
@@ -186,7 +193,8 @@ span.ln { display: inline-block; padding: 0 6px; margin: 1px 2px 1px 0; font-siz
 /* 내 선택 창 (보드 아래쪽 가운데) */
 .dialog-layer { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; padding: 0 12px 12px; z-index: 7; pointer-events: none; }
 .dialog-layer > * { pointer-events: auto; }
-.dlg { width: min(40rem, 100%); max-height: 62%; max-height: 58vh; display: flex; flex-direction: column; background: #fffdf8; border: 4px solid var(--pc); border-radius: 18px; box-shadow: 0 0 0 4px #ffd36b, 0 16px 40px rgba(0, 0, 0, .45); animation: evtin .3s ease-out; }
+.dialog-layer.centered { inset: 0; align-items: center; padding: 12px; }
+.dlg { width: min(40rem, 100%); max-height: min(100%, 68vh); display: flex; flex-direction: column; background: #fffdf8; border: 4px solid var(--pc); border-radius: 18px; box-shadow: 0 0 0 4px #ffd36b, 0 16px 40px rgba(0, 0, 0, .45); animation: evtin .3s ease-out; }
 .dlg.spectator { max-height: min(34vh, 16rem); box-shadow: 0 8px 20px #0005; }
 .chat-panel, .chat-bubble { position: absolute; z-index: 10; border: 2px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: var(--shadow); }
 .chat-panel { top: 10px; right: 10px; width: min(19rem, calc(100% - 20px)); display: flex; flex-direction: column; max-height: min(42vh, 17rem); padding: 10px; }
@@ -203,7 +211,7 @@ span.ln { display: inline-block; padding: 0 6px; margin: 1px 2px 1px 0; font-siz
 .dlg-body { padding: 8px 14px 12px; overflow-y: auto; }
 .dlg-text { font-size: 1.08em; margin: 4px 0; }
 .dlg .lines { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; }
-.dlg .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.dlg .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
 .dlg .opt { font-size: 1.02em; }
 .dlg .opt:not(:disabled):hover { background: #fff6e6; border-color: var(--pc); }
 .dlg-min { border: 3px solid var(--pc); font-family: 'Jua', sans-serif; font-size: 1.1em; box-shadow: 0 0 0 3px #ffd36b, 0 6px 16px rgba(0, 0, 0, .4); }

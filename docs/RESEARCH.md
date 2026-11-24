@@ -104,3 +104,14 @@
 - 최대 12인, 동시 선택(준비·공동 사건), '모두에게' 효과의 인원 상한 공식
 - 직업 3계열(조건형/도전형/축적형) + 아르바이트 회복 경로
 - 추억 점수(관계·가족 전략의 정산 가치) 공개 규칙
+
+## 4. 2026-11-24 직업과 노년기 추가 조사
+
+| 자료 | 확인 범위 |
+|---|---|
+| [닌텐도 일본 공식 소개](https://www.nintendo.com/jp/topics/article/ea56527e-0d61-4c66-a750-07ab0fafa500), [타카라토미 플레이 설명](https://www.takaratomy.co.jp/products/jinseidigital/playing/) | 조건형 승진과 룰렛형 승진이 공존하며, 능력에 따라 취업 후보가 달라지고 직업별 사건이 발생함. 자녀가 보답하는 사건도 공식 설명에서 확인 |
+| [다시보삼 3판 다시보기](https://www.youtube.com/watch?v=tgEtv3j7ZXE), [침착맨 게임 풀버전](https://www.youtube.com/watch?v=m0G9xzOWsJ8) | 이번에 앞서 기록한 자막·화면 관찰을 재검토. 아이돌 지망에 필요한 능력, 랭크업 도전과 하락, 선수 은퇴 후 진로, 별도 황혼기 진행을 참조 |
+| [TOP4 4인 장시간 플레이](https://www.youtube.com/watch?v=SMw36BiIFu8), [본마 히마와리 4인 플레이](https://www.youtube.com/watch?v=2VlLBqRCvDk), [정치인 편집 클립](https://www.youtube.com/watch?v=iGdNGiFyHbo), [후미 4인 플레이](https://www.youtube.com/watch?v=eMC_nd-kn7k) | 제목·설명과 방송 목록으로 비교 자료를 추가 확보. 이번 환경에서 동영상 본문·자막 재생을 확인하지 못해 개별 장면과 수치는 근거로 사용하지 않음 |
+| [직업별 이용자 플레이 기록](https://ameblo.jp/usagiandbear/entry-12823788139.html), [직업별 이용자 공략](https://www.hanahaneda.com/20131006lifework/) | 일본판의 아이돌 활동 이후 전직, 정치인·스포츠의 성과 축적 사례를 확인. 한국판의 세부 수치를 확정하는 자료로 사용하지 않음 |
+
+자체 규칙에서 팬 활동과 주민 간담회는 직업 성과를 쌓는 선택으로 만들었다. 성과는 아이돌과 정치인의 운 판정에 최대 2점을 보탠다. 배우는 감성, 야구·축구·농구·수영은 체력 판정을 사용하며 전용 사건과 직급이 다르다. 근속 인상과 은퇴 이후 자녀 지원 액수는 갈림길 인생의 자체 수치다.

@@ -81,7 +81,7 @@ export function buildBoard(settings, rng) {
   }
 
   // ----- 성인 전반 / 후반 -----
-  const adultBag = ['event', 'event', 'job', 'job', 'love', 'love', 'shop', 'card', 'risk', 'lucky', 'study'];
+  const adultBag = ['event', 'event', 'job', 'job', 'love', 'love', 'shop', 'shop', 'card', 'risk', 'lucky', 'study'];
   if (packs.joint) adultBag.push('together');
   const adultStage = (stage, len) => {
     const types = bagFill(len, adultBag, 'payday', 5);
@@ -107,7 +107,18 @@ export function buildBoard(settings, rng) {
   adultStage('early', lengths.early);
   single('gate', 'late', { gate: 'midlife', stop: true, label: '인생 중간 점검' });
   adultStage('late', lengths.late);
-  single('goal', 'late', { gate: 'goal', stop: true, label: '은퇴' });
+  single('gate', 'senior', { gate: 'retire', stop: true, label: '은퇴' });
+  const seniorTypes = bagFill(lengths.senior, ['event', 'love', 'shop', 'card', 'risk', 'lucky', 'love'], 'support', 5);
+  seniorTypes.forEach((type, i) => {
+    single(type, 'senior');
+    if (i === Math.floor(seniorTypes.length / 2)) {
+      fork('senior', [
+        { name: '가족 산책길', desc: '가족 사건과 생활비 정산', types: ['love', 'support'] },
+        { name: '취미 장터길', desc: '마켓과 행운 사건', types: ['shop', 'lucky'] },
+      ]);
+    }
+  });
+  single('goal', 'senior', { gate: 'goal', stop: true, label: '인생 결산' });
 
   layout(nodes, items);
   const start = items[0].id;

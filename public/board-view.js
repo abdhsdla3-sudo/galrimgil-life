@@ -13,8 +13,8 @@ const TYPE_COLOR = {
   start: '#ffe9a8', event: '#fdf3dc', study: '#d9ecff', play: '#dff5d8', art: '#f8dcf3', friend: '#ffe3cf', lucky: '#c9f2c0', risk: '#ffd0c8',
   card: '#e7defc', allowance: '#fff2b3', payday: '#ffe08a', job: '#d6e4f0', love: '#ffd6e5', shop: '#d7f0ea', together: '#ffe0b3', island: '#bfe9ef', gate: '#f2c9a0', goal: '#ffd36b',
 };
-const STAGE_BG = { growth: '#eaf6e3', early: '#fff1df', late: '#eee8fb' };
-const STAGE_INK = { growth: '#35634c', early: '#854821', late: '#584476' };
+const STAGE_BG = { growth: '#eaf6e3', early: '#fff1df', late: '#eee8fb', senior: '#e0f2f6' };
+const STAGE_INK = { growth: '#35634c', early: '#854821', late: '#584476', senior: '#315f70' };
 
 export class BoardView {
   constructor(container, onNodeClick) {
@@ -65,7 +65,7 @@ export class BoardView {
       const g = s('g', { class: `node t-${n.type}${n.stop ? ' stop' : ''}`, transform: `translate(${n.x},${n.y})`, tabindex: 0, 'data-id': n.id });
       const tile = { x: -w / 2, y: -hh / 2, width: w, height: hh, rx: 12 };
       g.append(s('rect', { ...tile, y: tile.y + 4, class: 'tile-base' }));
-      g.append(s('rect', { ...tile, fill: TYPE_COLOR[n.type], class: 'tile-face' }));
+      g.append(s('rect', { ...tile, fill: n.type === 'support' ? '#cceefe' : TYPE_COLOR[n.type], class: 'tile-face' }));
       g.append(s('text', { y: -4, class: 'node-icon' }, t.icon));
       g.append(s('text', { y: 18, class: 'node-name' }, n.label || t.name));
       if (n.stop) g.append(s('text', { y: -hh / 2 - 4, class: 'stop-tag' }, '정지'));
@@ -258,9 +258,10 @@ export function nodeInfo(board, n, players) {
   );
 }
 export const SPACE_HELP = {
+  support: '통과하거나 도착할 때 자녀 지원과 자산 수입을 정산합니다.',
   start: '출발 칸.', event: '단계·능력·직업·관계에 따라 사건이 뽑힌다.', study: '능력을 키우는 사건.', play: '체력 위주 사건.', art: '감성 위주 사건.', friend: '사교 위주 사건.',
   lucky: '좋은 일이 일어난다.', risk: '위기 사건. 보험 카드가 손실을 줄인다.', card: '카드 1장을 얻는다(최대 5장).', allowance: '지나가면 용돈 5, 멈추면 10.',
   payday: '지나가면 월급, 정확히 멈추면 월급의 절반 보너스와 승진 기회(도전형).', job: '직업 사건·승진 도전·전직 제안. 무직이면 재취업 기회.', love: '만남·데이트·결혼·가족 사건.',
   shop: '자산을 사고팔 수 있다. 부족한 금액은 한도 안에서 대출.', together: '모든 플레이어가 동시에 선택하는 공동 사건.', island: '바람섬 전용 사건.',
-  gate: '반드시 멈추는 관문. 단계 전환과 큰 선택이 있다.', goal: '은퇴 칸. 도착 순서대로 보너스를 받고 차례를 마친다.',
+  gate: '반드시 멈추는 관문. 성인 관문은 월급을 한 번 정산합니다.', goal: '마지막 정산 칸. 도착 순서대로 보너스를 받고 차례를 마칩니다.',
 };
