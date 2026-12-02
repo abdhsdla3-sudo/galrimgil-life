@@ -213,6 +213,17 @@ span.ln { display: inline-block; padding: 0 6px; margin: 1px 2px 1px 0; font-siz
 .dlg .lines { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; }
 .dlg .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
 .dlg .opt { font-size: 1.02em; }
+.branch-option { display: grid; gap: .2rem; padding: .6rem; border: 2px solid var(--line); border-radius: .7rem; background: #fff; }
+.branch-option.selected { border-color: #166a86; background: #eef9fc; }
+.branch-destination { color: #14566b; font-size: 1.12rem; }
+.branch-steps { display: flex; flex-wrap: wrap; gap: .2rem; }
+.branch-steps span { background: #e2eff3; border-radius: .3rem; padding: 0 .2rem; }
+.route-layer { pointer-events: none; }
+.route-line { fill: none; stroke: #087386; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
+.node.route-end .tile-face { stroke: #087386; stroke-width: 5; }
+.job-requirements { display: flex; flex-wrap: wrap; gap: .25rem; margin: .3rem 0; }
+.job-requirement { font-size: .88rem; padding: .08rem .35rem; color: #872c23; background: #fdebe6; border: 1px solid #ebc2b8; border-radius: .35rem; }
+.job-requirement.met { color: #1b543a; background: #e8f4ed; border-color: #b8d8c5; }
 .dlg .opt:not(:disabled):hover { background: #fff6e6; border-color: var(--pc); }
 .dlg-min { border: 3px solid var(--pc); font-family: 'Jua', sans-serif; font-size: 1.1em; box-shadow: 0 0 0 3px #ffd36b, 0 6px 16px rgba(0, 0, 0, .4); }
 .dock { display: flex; flex-direction: column; align-items: center; gap: 4px; animation: evtin .3s ease-out; }

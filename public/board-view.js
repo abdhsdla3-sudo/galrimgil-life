@@ -54,7 +54,8 @@ export class BoardView {
       tracks.append(s('line', { ...line, class: n.next.length > 1 ? 'track fork' : 'track' }));
       edges.append(s('line', { ...line, class: 'edge' }));
     }
-    svg.append(tracks, edges, labels);
+    this.routeLayer = s('g', { class: 'route-layer', 'aria-hidden': 'true' });
+    svg.append(tracks, edges, this.routeLayer, labels);
     // 칸
     this.nodeEls = {};
     const gN = s('g', { class: 'nodes' });
@@ -68,11 +69,11 @@ export class BoardView {
       g.append(s('rect', { ...tile, fill: n.type === 'support' ? '#cceefe' : TYPE_COLOR[n.type], class: 'tile-face' }));
       g.append(s('text', { y: -4, class: 'node-icon' }, t.icon));
       g.append(s('text', { y: 18, class: 'node-name' }, n.label || t.name));
-      if (n.stop) g.append(s('text', { y: -hh / 2 - 4, class: 'stop-tag' }, '정지'));
+      if (n.stop || n.practice) g.append(s('text', { y: -hh / 2 - 4, class: 'stop-tag' }, n.stop ? '정지' : '훈련 +1'));
       if (n.lane && !board.nodes[Object.keys(board.nodes).find(k => board.nodes[k].next.includes(n.id))]?.lane) {
         g.append(s('text', { y: hh / 2 + 13, class: 'lane-tag' }, n.lane));
       }
-      g.append(s('title', {}, `${n.label || t.name}${n.stop ? ' (반드시 멈춤)' : ''}${n.lane ? ' · ' + n.lane : ''}`));
+      g.append(s('title', {}, `${n.label || t.name}${n.stop ? ' (반드시 멈춤)' : ''}${n.practice ? ' (통과해도 능력 +1)' : ''}${n.lane ? ' · ' + n.lane : ''}`));
       g.addEventListener('click', () => this.onNodeClick?.(n));
       g.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.onNodeClick?.(n); });
       gN.append(g);
@@ -109,6 +110,19 @@ export class BoardView {
   highlight(ids) {
     for (const el of Object.values(this.nodeEls || {})) el.classList.remove('hl');
     for (const id of ids || []) this.nodeEls?.[id]?.classList.add('hl');
+  }
+  previewRoute(path = []) {
+    this.routeTarget?.classList.remove('route-end');
+    this.routeLayer?.replaceChildren();
+    if (!path.length) return;
+    const end = path.at(-1);
+    this.routeTarget = this.nodeEls[end];
+    this.routeTarget.classList.add('route-end');
+    const points = path.map(id => {
+      const { x, y } = this.board.nodes[id];
+      return `${x},${y}`;
+    }).join(' ');
+    this.routeLayer.append(s('polyline', { points, class: 'route-line' }));
   }
   // 같은 칸의 말들은 격자로 펼쳐 겹치지 않게 표시
   layoutPawns(players, currentId, meId = this.meId) {

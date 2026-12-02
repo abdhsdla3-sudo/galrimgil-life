@@ -6,6 +6,19 @@ export const COLS = 11;
 export const CELL = 76;
 export const ROW_H = 190;
 
+// 첫 갈림길을 선택한 뒤, 추가 입력 없이 확정되는 구간만 미리 보여 준다.
+export function branchPreview(board, at, to, steps) {
+  const path = [at, to];
+  let n = board.nodes[to];
+  let remaining = steps - 1;
+  while (remaining > 0 && !n.stop && n.next.length === 1) {
+    n = board.nodes[n.next[0]];
+    path.push(n.id);
+    remaining--;
+  }
+  return { path, end: n.id, remaining, kind: n.stop ? 'stop' : remaining > 0 && n.next.length > 1 ? 'branch' : 'land' };
+}
+
 export function buildBoard(settings, rng) {
   const nodes = {};
   const items = []; // 레이아웃용 순서: {kind:'node', id} | {kind:'fork', lanes:[[id..],[id..]]}
@@ -29,7 +42,7 @@ export function buildBoard(settings, rng) {
       prev = [fromId];
       const ids = [];
       lane.types.forEach((t, i) => {
-        const id = mk(t, stage, { lane: lane.name });
+        const id = mk(t, stage, { lane: lane.name, ...(lane.stopAtEnd && i === lane.types.length - 1 ? { stop: true } : {}) });
         if (i === 0) {
           nodes[fromId].branch = nodes[fromId].branch || [];
           nodes[fromId].branch.push({ to: id, label: lane.name, desc: lane.desc, effects: lane.effects || [], when: lane.when });
@@ -60,9 +73,12 @@ export function buildBoard(settings, rng) {
   if (startStage === 'growth') {
     single('start', 'growth', { label: '탄생' });
     const types = bagFill(lengths.growth, ['study', 'play', 'art', 'friend', 'event', 'study', 'play', 'art', 'friend', 'lucky', 'risk', 'card'], 'allowance', 5);
+    const training = ['study', 'play', 'art', 'friend'];
+    const checkpoints = new Map(training.map((type, i) => [Math.floor(types.length * (i + 0.5) / training.length), type]));
     const forkAt = Math.floor(types.length / 2);
     types.forEach((t, i) => {
-      single(t, 'growth');
+      const practice = checkpoints.get(i);
+      single(practice || t, 'growth', practice ? { practice: true } : undefined);
       if (i === forkAt) {
         fork('growth', [
           { name: '도서관 골목', desc: '배움·창작 칸이 이어진다', types: ['study', 'art', 'study'] },
@@ -93,11 +109,11 @@ export function buildBoard(settings, rng) {
       single(t, stage);
       if (forkPoints.has(i)) {
         const lanes = [
-          { name: '일 중심 길', desc: '직장·배움 칸', types: ['job', 'study', 'job'] },
-          { name: '사람 중심 길', desc: '인연·마켓 칸', types: ['love', 'shop', 'love'] },
+          { name: '일 중심 길', desc: '6칸 · 마지막 직장 칸에 반드시 정지', types: ['job', 'study', 'event', 'job', 'study', 'job'], stopAtEnd: true },
+          { name: '사람 중심 길', desc: '6칸 · 마지막 인연 칸에 반드시 정지', types: ['love', 'shop', 'friend', 'love', 'event', 'love'], stopAtEnd: true },
         ];
         if (packs.special && forkNo === 0) {
-          lanes.push({ name: '바람섬 뱃길', desc: '2칸 더 길다. 섬 전용 사건(보물·별장·태풍)', types: ['island', 'island', 'lucky', 'island', 'island'] });
+          lanes.push({ name: '바람섬 뱃길', desc: '8칸 · 마지막 섬 전용 사건 칸에 반드시 정지', types: ['island', 'island', 'lucky', 'island', 'event', 'island', 'lucky', 'island'], stopAtEnd: true });
         }
         forkNo++;
         fork(stage, lanes);

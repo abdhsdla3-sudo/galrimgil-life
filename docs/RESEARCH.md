@@ -1,5 +1,10 @@
 # 참고 자료 조사 기록
 
+## v0.4.0 직업과 결혼 규칙
+
+- 경찰관은 [Switch판 공식 업데이트](https://www.takaratomy.co.jp/products/jinseidigital/20240329-2/)에서 확인했다. 코미디언, 변호사, 디자이너, 건축가, 조종사는 인생게임 시리즈의 플레이 자료와 보드게임 설명서를 참고해 추가했다. 각 직업의 자격, 보수, 직급, 사건은 갈림길 인생용으로 설계했다.
+- [타카라토미 Switch판 플레이 설명](https://www.takaratomy.co.jp/products/jinseidigital/playing/)에서 프러포즈 룰렛을, [타카라토미 보드게임 설명서](https://www.takaratomy.co.jp/support/manual/items/036226_%E4%BA%BA%E7%94%9F%E3%82%B2%E3%83%BC%E3%83%A0_%E8%AA%AC%E6%98%8E%E6%9B%B81.pdf#page=1)에서 다른 참가자가 내는 결혼 축하금을 확인했다. 호감도 조건과 축의금 상한은 이 게임의 참가 인원과 경제 규모에 맞춰 정했다.
+
 조사일: 2026-11-18. 참고 작품: 'the Game of LIFE for Nintendo Switch'(한국판 명칭 '인생게임').
 목적은 **장르 구조와 선택의 재미**를 이해하는 것이며, 이름·캐릭터·보드 배치·문장·디자인·음악은 모두 자체 제작한다.
 

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, restoreGame, act, awaiting, defaultActionFor, P, shareAmounts, settlementFor, successProb, jobOptions, jobSalary, _internal } from '../game/engine.js';
+import { createGame, restoreGame, act, awaiting, defaultActionFor, P, shareAmounts, settlementFor, completionAwards, successProb, jobOptions, jobSalary, blackjackValue, _internal } from '../game/engine.js';
+import { GAMES } from '../server/games.js';
+import { branchPreview } from '../game/board.js';
 import { presetSettings, normalizeSettings, estimateMinutes, wheelSides } from '../game/settings.js';
 import { playToEnd } from './bot.js';
 
@@ -141,7 +143,7 @@ test('정지 관문에서 월급을 받고 은퇴한 뒤 자녀 지원만 정산
   act(g, p.id, { type: 'roll' });
   assert.equal(g.lastRoll.base, 10);
   assert.equal(p.pos, gate.id);
-  assert.equal(p.cash, before + salary - 18);
+  assert.equal(p.cash, before + salary - 18 + 9 * 5);
   assert.equal(p.job, null);
   assert.equal(p.retiredJob.rank, 4);
   const retirementCash = p.cash;
@@ -154,14 +156,17 @@ test('가족 계획은 세 번째 자녀 이후에도 유지되고 돌림판 크
   const g = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], presetSettings('short'), 7);
   finishSetup(g);
   const p = P(g, g.pending.pid);
-  p.relation = { state: 'married', partner: '가람', affection: 5 };
-  p.children = ['A', 'B', 'C'];
+  p.relation = { state: 'married', partner: '가람', affection: 7 };
+  p.children = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   act(g, p.id, { type: 'life' });
   act(g, p.id, { type: 'choose', index: g.pending.options.findIndex(o => o.value === 'a_life_family') });
   const child = g.pending.options.findIndex(o => o.label === '아이를 맞이한다' && !o.disabled);
   assert.ok(child >= 0);
+  assert.match(g.pending.options[child].desc, /호감도 7\/7/);
+  assert.equal(g.pending.options[child].prob, 70);
+  g.rng.s = 1;
   act(g, p.id, { type: 'choose', index: child });
-  assert.equal(p.children.length, 4);
+  assert.equal(p.children.length, 9);
   assert.equal(successProb(2, 8, 10), 0.5);
   assert.equal(wheelSides(g), 10);
   const previous = structuredClone(g);
@@ -192,7 +197,9 @@ test('성인 초반 프러포즈와 자녀 교육·취업, 유료 활동은 주�
   const p = P(g, g.pending.pid);
   p.cash = 200;
   p.stats.social = 10;
-  p.relation = { state: 'dating', partner: '친구', affection: 3 };
+  const guest = g.players.find(o => o !== p);
+  guest.cash = 7;
+  p.relation = { state: 'dating', partner: '친구', affection: 4 };
   const choose = index => act(g, p.id, { type: 'choose', index });
   const open = value => {
     act(g, p.id, { type: 'life' });
@@ -209,10 +216,25 @@ test('성인 초반 프러포즈와 자녀 교육·취업, 유료 활동은 주�
     g.pending.canPlan = true;
   };
   open('a_love_propose');
+  assert.match(g.pending.options[0].disabled, /호감도 4\/5/);
+  choose(1);
+  confirm();
+  open('a_love_propose');
+  assert.equal(g.pending.options[0].prob, 60);
+  g.rng.s = 1;
   choose(0);
   assert.equal(p.relation.state, 'married');
+  assert.equal(p.cash, 177);
+  assert.equal(guest.cash, 0);
+  assert.equal(guest.debt, 0);
   confirm();
   open('a_life_family');
+  g.rng.s = 0;
+  choose(0);
+  assert.equal(p.children.length, 0);
+  confirm();
+  open('a_life_family');
+  g.rng.s = 1;
   choose(0);
   assert.equal(p.children.length, 1);
   confirm();
@@ -234,6 +256,110 @@ test('성인 초반 프러포즈와 자녀 교육·취업, 유료 활동은 주�
   open('volunteer');
   assert.equal(p.cash, before - 35);
   confirm();
+});
+
+test('마켓 방문권은 위치를 유지하고 부동산은 매각 전까지 한 명만 소유한다', () => {
+  const g = createGame(['a', 'b'].map(id => ({ id, name: id })), presetSettings('short'), 18);
+  finishSetup(g);
+  const p = P(g, g.pending.pid);
+  const o = g.players.find(other => other !== p);
+  const visit = person => {
+    person.cards = ['marketPass']; person.cash = Math.max(200, person.cash); person.turnBuff = {};
+    g.turnIdx = g.order.indexOf(person.id);
+    g.pending = { kind: 'turn', pid: person.id };
+    act(g, person.id, { type: 'useCard', index: 0 });
+  };
+  const shopOption = value => g.pending.options.findIndex(opt => opt.value === value);
+  const shop = (person, value) => act(g, person.id, { type: 'choose', index: shopOption(value) });
+  const position = p.pos;
+  visit(p);
+  shop(p, 'buy:studio');
+  advance(g);
+  assert.equal(g.pending.kind, 'turn');
+  assert.equal(p.pos, position);
+  visit(o);
+  assert.match(g.pending.options[shopOption('buy:studio')].disabled, /보유 중/);
+  assert.throws(() => shop(o, 'buy:studio'), /보유 중/);
+  shop(o, 'buy:antique');
+  visit(p);
+  shop(p, 'buy:antique');
+  assert.ok(g.players.every(player => player.assets.some(asset => asset.id === 'antique')));
+  visit(p);
+  shop(p, 'sell:0');
+  visit(o);
+  shop(o, 'buy:studio');
+  assert.ok(o.assets.some(asset => asset.id === 'studio'));
+});
+
+function arriveForDuel(gameIndex, seed = 12) {
+  const g = createGame(['a', 'b'].map(id => ({ id, name: id })), presetSettings('short'), seed);
+  finishSetup(g);
+  const mover = P(g, g.pending.pid);
+  const opponent = g.players.find(o => o !== mover);
+  const start = Object.values(g.board.nodes).find(n => n.next.length === 1 && g.board.nodes[n.next[0]].type === 'card');
+  mover.pos = start.id;
+  opponent.pos = start.next[0];
+  mover.cards = ['exact'];
+  act(g, mover.id, { type: 'useCard', index: 0, value: 1 });
+  act(g, mover.id, { type: 'roll' });
+  assert.equal(g.pending.src, 'duelOpponent');
+  act(g, mover.id, { type: 'choose', index: 0 });
+  act(g, mover.id, { type: 'choose', index: gameIndex });
+  assert.equal(g.pending.src, 'duelInvite');
+  return { g, mover, opponent };
+}
+
+test('가위바위보는 상대 선택을 가리고 이긴 사람이 능력치를 가져간 뒤 원래 칸을 처리한다', () => {
+  const { g, mover, opponent } = arriveForDuel(2);
+  act(g, opponent.id, { type: 'choose', index: 0 });
+  act(g, mover.id, { type: 'simul', index: 0 });
+  assert.equal(GAMES.life.publicGame(g).pending.responses[mover.id], true);
+  assert.equal(g.pending.responses[mover.id], 0);
+  mover.stats.smart = 4;
+  opponent.stats.smart = 6;
+  act(g, opponent.id, { type: 'simul', index: 1 });
+  assert.equal(g.pending.pid, opponent.id);
+  act(g, opponent.id, { type: 'choose', index: 1 });
+  assert.deepEqual([mover.stats.smart, opponent.stats.smart], [3, 7]);
+  assert.equal(g.pending.kind, 'confirm');
+  assert.equal(g.pending.pid, mover.id);
+  assert.equal(mover.cards.length, 1);
+});
+
+test('홀짝의 현금은 잔액 이내로 이체하고 거절하면 그대로 도착 칸을 처리한다', () => {
+  const { g, mover, opponent } = arriveForDuel(1);
+  act(g, opponent.id, { type: 'choose', index: 0 });
+  opponent.cash = 3;
+  const before = mover.cash;
+  g.rng.s = 1; // 7이므로 홀수가 승리
+  act(g, mover.id, { type: 'choose', index: 0 });
+  assert.match(g.pending.options[0].label, /현금 3/);
+  act(g, mover.id, { type: 'choose', index: 0 });
+  assert.deepEqual([mover.cash, opponent.cash], [before + 3, 0]);
+  const declined = arriveForDuel(1);
+  advance(declined.g);
+  assert.equal(declined.g.pending.kind, 'confirm');
+  assert.equal(declined.g.pending.pid, declined.mover.id);
+});
+
+test('블랙잭은 A를 1 또는 11로 계산하고 남은 덱을 숨기며 새로고침 후에도 진행된다', () => {
+  assert.equal(blackjackValue([1, 1, 9]), 21);
+  assert.equal(blackjackValue([1, 13]), 21);
+  assert.equal(blackjackValue([1, 8, 12]), 19);
+  const { g, mover, opponent } = arriveForDuel(0);
+  g.rng.s = 3;
+  act(g, opponent.id, { type: 'choose', index: 0 });
+  assert.equal(g.pending.sub, 'duelBlackjack');
+  assert.equal(g.duelShoe.length, 48);
+  assert.equal('duelShoe' in GAMES.life.publicGame(g), false);
+  act(g, mover.id, { type: 'simul', index: 0 });
+  const restored = JSON.parse(JSON.stringify(g));
+  act(restored, opponent.id, { type: 'simul', index: 1 });
+  while (restored.pending.kind === 'simul') advance(restored);
+  if (restored.pending.src === 'duelReward') advance(restored);
+  assert.equal(restored.duelShoe, null);
+  assert.equal(restored.pending.kind, 'confirm');
+  assert.equal(restored.pending.pid, mover.id);
 });
 
 test('자금 부족 → 자동 대출 → 강제 매각 → 신용 경고 → 회복', () => {
@@ -278,7 +404,7 @@ test('동점 처리: 총점 → 현금 → 먼저 은퇴', () => {
   for (const p of g.players) { p.cash = 100; p.assets = []; p.debt = 0; p.memories = 0; p.flags = {}; p.job = null; p.finished = true; }
   P(g, 'a').finishOrder = 3; P(g, 'b').finishOrder = 2; P(g, 'c').finishOrder = 1;
   // 은퇴 보너스 차이를 없애기 위해 계산값만 비교
-  const s = (p) => settlementFor(g, p, () => 1).total - ([150, 100, 60][p.finishOrder - 1] || 0);
+  const s = (p) => settlementFor(g, p, () => 1).total - completionAwards(g, p).place;
   assert.equal(s(P(g, 'a')), s(P(g, 'b')));
 });
 
@@ -290,7 +416,169 @@ test('직업 선택지: 부족한 능력과 학위를 이유로 표시', () => {
   const teacher = opts.find(o => o.value === 'teacher');
   assert.match(teacher.disabled, /지성 2 부족/);
   assert.match(teacher.disabled, /학위 필요/);
+  assert.deepEqual(teacher.requirements.stats.map(({ key, have, need }) => [key, have, need]), [['smart', 2, 4], ['social', 1, 3]]);
+  assert.equal(teacher.requirements.degree, false);
   assert.ok(!opts.find(o => o.value === 'parttime').disabled);
+});
+
+test('훈련 칸을 통과해도 능력치가 오르고 진로 상담은 두 점을 보완', () => {
+  const g = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], presetSettings('standard'), 11);
+  finishSetup(g);
+  const p = P(g, g.pending.pid);
+  const nodes = Object.values(g.board.nodes);
+  const practice = nodes.find(n => n.practice);
+  p.pos = nodes.find(n => n.next.length === 1 && n.next[0] === practice.id).id;
+  p.cards = ['exact'];
+  const smart = p.stats.smart;
+  act(g, p.id, { type: 'useCard', index: 0, value: 2 });
+  act(g, p.id, { type: 'roll' });
+  assert.notEqual(p.pos, practice.id);
+  assert.ok(p.stats.smart > smart);
+
+  while (g.pending.src !== 'career') advance(g);
+  const student = P(g, g.pending.pid);
+  const social = student.stats.social;
+  act(g, student.id, { type: 'choose', index: g.pending.options.findIndex(o => o.value === 'social') });
+  assert.equal(student.stats.social, Math.min(12, social + 2));
+});
+
+test('추천서로 도전형 직업에 지원하면 입직 룰렛 없이 두 번째 직급이 확정된다', () => {
+  const g = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], presetSettings('short'), 6);
+  finishSetup(g);
+  const p = P(g, g.pending.pid);
+  p.stats = { smart: 6, social: 6, sense: 6, body: 6 };
+  p.cards = ['referral'];
+  const spins = g.rng.n;
+  act(g, p.id, { type: 'useCard', index: 0 });
+  const index = g.pending.options.findIndex(o => o.value === 'idol');
+  assert.equal(g.pending.options[index].startingRank, '신인');
+  assert.equal(g.pending.options[index].prob, undefined);
+  act(g, p.id, { type: 'choose', index });
+  assert.deepEqual([p.job.id, p.job.rank, jobSalary(p)], ['idol', 1, 46]);
+  assert.equal(g.rng.n, spins);
+});
+
+test('갈림길 예측은 목적지, 필수 정지, 다음 선택을 구분한다', () => {
+  const board = { nodes: {
+    a: { id: 'a', next: ['b', 's'] }, b: { id: 'b', next: ['c'] },
+    c: { id: 'c', next: ['s', 't'] }, s: { id: 's', stop: true, next: ['t'] }, t: { id: 't', stop: true, next: [] },
+  } };
+  assert.deepEqual(branchPreview(board, 'a', 'b', 2), { path: ['a', 'b', 'c'], end: 'c', remaining: 0, kind: 'land' });
+  assert.deepEqual(branchPreview(board, 'a', 'b', 6), { path: ['a', 'b', 'c'], end: 'c', remaining: 4, kind: 'branch' });
+  assert.deepEqual(branchPreview(board, 'a', 's', 6), { path: ['a', 's'], end: 's', remaining: 5, kind: 'stop' });
+});
+
+test('성인기 직업·인연 경로는 6칸이며 마지막 핵심 칸에 큰 이동도 멈춘다', () => {
+  const g = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], presetSettings('short'), 2);
+  for (const fork of Object.values(g.board.nodes).filter(n => n.branch?.some(b => b.label === '일 중심 길'))) {
+    for (const [i, type] of ['job', 'love'].entries()) {
+      const route = branchPreview(g.board, fork.id, fork.branch[i].to, 10);
+      assert.equal(route.path.length - 1, 6);
+      assert.equal(route.kind, 'stop');
+      assert.equal(g.board.nodes[route.end].type, type);
+      assert.equal(route.remaining, 4);
+    }
+  }
+});
+
+test('정치인 동시 지원은 돌림판으로 한 명을 뽑고 3턴 간격 선거를 거쳐 대통령 정책을 실행한다', () => {
+  // 성인 출발 방에서 양쪽 모두 정치인 자격을 갖춘 배경을 선택
+  const adult = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { ...presetSettings('long'), startStage: 'adult' }, 13);
+  for (const id of ['a', 'b']) act(adult, id, { type: 'simul', index: 3 });
+  for (const id of ['a', 'b']) {
+    const index = adult.pending.perPlayer[id].findIndex(o => o.value === 'politician');
+    act(adult, id, { type: 'simul', index });
+  }
+  const elected = adult.players.filter(p => p.job.id === 'politician');
+  assert.equal(elected.length, 1);
+  assert.ok(adult.log.some(l => l.text === '정치인 동시 지원 선발 결과'));
+  const candidate = elected[0];
+  const voter = adult.players.find(p => p !== candidate);
+  finishSetup(adult);
+  candidate.job.xp = 2;
+  for (let i = 0; i < 4; i++) {
+    const next = candidate.job.electionAt;
+    assert.equal(next, (i + 1) * 3);
+    candidate.turns = next;
+    adult.turnIdx = adult.order.indexOf(voter.id);
+    adult.pending = { kind: 'confirm', pid: voter.id };
+    act(adult, voter.id, { type: 'confirm' });
+    assert.equal(adult.pending.sub, 'election');
+    assert.deepEqual(awaiting(adult), [voter.id]);
+    // 고정 시드로 동일한 높은 수가 나오게 해 표와 성과가 적용된 승급 경로를 검증
+    adult.rng.s = 1;
+    act(adult, voter.id, { type: 'simul', index: 0 });
+    assert.equal(candidate.job.rank, i + 1);
+  }
+  assert.equal(adult.pending.src, 'policy');
+  const before = voter.stats.smart;
+  act(adult, candidate.id, { type: 'choose', index: 1 });
+  assert.equal(voter.stats.smart, before + 1);
+  assert.equal(candidate.job.electionAt, 15);
+});
+
+test('직장과 위기 칸의 사건은 해당 직업에 맞고 축적형 과제로 성과를 얻는다', () => {
+  for (const tile of ['job', 'risk']) {
+    const g = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], presetSettings('short'), 12);
+    finishSetup(g);
+    const p = P(g, g.pending.pid);
+    const nodes = Object.values(g.board.nodes);
+    p.pos = nodes.find(n => n.next.length === 1 && g.board.nodes[n.next[0]].type === tile).id;
+    p.job = { id: 'developer', rank: 0, xp: 0, fails: 0 };
+    p.cards = ['exact'];
+    act(g, p.id, { type: 'useCard', index: 0, value: 1 });
+    act(g, p.id, { type: 'roll' });
+    if (tile === 'risk') {
+      assert.equal(g.pending.eventId, 'risk_developer');
+      assert.match(g.pending.title, /서비스 장애/);
+    } else {
+      assert.ok(['work_developer', 'j_dev_launch'].includes(g.pending.eventId));
+      advance(g);
+      assert.ok(p.job.xp > 0);
+    }
+  }
+});
+
+test('드문 선수 위기에서 낮은 판정으로 은퇴하면 새 직업을 첫 직급에서 시작한다', () => {
+  let game, player;
+  for (let seed = 1; seed <= 50; seed++) {
+    const g = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], presetSettings('short'), seed);
+    finishSetup(g);
+    const p = P(g, g.pending.pid);
+    const nodes = Object.values(g.board.nodes);
+    const predecessor = nodes.find(n => n.stage === 'early' && n.next.length === 1 && g.board.nodes[n.next[0]].type === 'risk');
+    if (!predecessor) continue;
+    p.pos = predecessor.id;
+    p.stats = { smart: 6, body: 6, sense: 6, social: 6 };
+    p.job = { id: 'baseball', rank: 3, xp: 6, fails: 0 };
+    p.cards = ['exact'];
+    act(g, p.id, { type: 'useCard', index: 0, value: 1 });
+    act(g, p.id, { type: 'roll' });
+    if (g.pending.eventId === 'risk_sports_career') { game = g; player = p; break; }
+  }
+  assert.ok(game);
+  game.rng.s = 0;
+  act(game, player.id, { type: 'choose', index: 1 });
+  assert.equal(player.job, null);
+  assert.equal(player.retired, undefined);
+  assert.equal(game.pending.src, 'job');
+  assert.match(game.pending.options.find(o => o.value === 'baseball').disabled, /은퇴/);
+  const office = game.pending.options.findIndex(o => o.value === 'office');
+  act(game, player.id, { type: 'choose', index: office });
+  assert.deepEqual([player.job.id, player.job.rank], ['office', 0]);
+});
+
+test('조기 완주 보상은 2~12명에서 도착 순을 따르고 오래 기다려도 260을 넘지 않는다', () => {
+  for (let n = 2; n <= 12; n++) {
+    const g = createGame(Array.from({ length: n }, (_, i) => ({ id: String(i), name: String(i) })), presetSettings('short'), 6);
+    g.players.forEach((p, i) => { p.finishOrder = i + 1; p.finishRound = 10 + i * 20; });
+    const sums = g.players.map(p => { const { place, waiting } = completionAwards(g, p); return place + waiting; });
+    assert.equal(sums[0], 260);
+    assert.equal(sums.at(-1), 0);
+    assert.ok(sums.every((total, i) => !i || total < sums[i - 1]));
+    g.players.forEach(p => { p.finishRound = 10; });
+    assert.ok(g.players.every(p => completionAwards(g, p).waiting === 0));
+  }
 });
 
 test('같은 초기 능력에서 서로 다른 진로·전략이 다른 결과로 이어짐', () => {

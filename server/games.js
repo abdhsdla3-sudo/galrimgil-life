@@ -8,7 +8,13 @@ export const GAMES = {
   life: {
     id: 'life', name: '갈림길 인생', min: 2, max: 12, defaultCap: 8,
     engine: life, normalizeSettings: lifeNormalize, defaultSettings: lifeDefaults, hasBoard: true,
-    publicGame(g) { const { rng, seed, board, ...rest } = g; return rest; },
+    publicGame(g) {
+      const { rng, seed, board, duelShoe, ...rest } = g;
+      if (rest.pending.kind === 'simul' && rest.pending.sub.startsWith('duel')) {
+        rest.pending = { ...rest.pending, responses: Object.fromEntries(Object.keys(rest.pending.responses).map(id => [id, true])) };
+      }
+      return rest;
+    },
   },
   harbor: {
     id: 'harbor', name: '항구의 길', min: PLAYER_LIMITS.min, max: PLAYER_LIMITS.max, defaultCap: PLAYER_LIMITS.default,

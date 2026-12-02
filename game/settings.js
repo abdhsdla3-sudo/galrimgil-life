@@ -56,6 +56,7 @@ export function presetSettings(key, base) {
 }
 
 export const adultForkCount = len => Math.max(1, Math.floor(len / 14));
+export const ADULT_LANE_LENGTH = 6;
 
 // 단계별 예상 턴 수(플레이어 1명 기준)
 export function stageTurns(settings) {
@@ -63,8 +64,8 @@ export function stageTurns(settings) {
   const extra = s.packs.special ? 2 : 0; // 바람섬 우회로 선택 시
   const growth = s.startStage === 'growth' ? Math.ceil((s.lengths.growth + 4) / AVG_MOVE) : 0;
   const career = s.startStage === 'growth' ? 7 : 0; // 진로 갈래길과 첫 직장
-  const early = Math.ceil((s.lengths.early + adultForkCount(s.lengths.early) * 3 + career + extra) / AVG_MOVE);
-  const late = Math.ceil((s.lengths.late + adultForkCount(s.lengths.late) * 3 + 2 + extra) / AVG_MOVE);
+  const early = Math.ceil((s.lengths.early + adultForkCount(s.lengths.early) * ADULT_LANE_LENGTH + career + extra) / AVG_MOVE);
+  const late = Math.ceil((s.lengths.late + adultForkCount(s.lengths.late) * ADULT_LANE_LENGTH + 2 + extra) / AVG_MOVE);
   const senior = Math.ceil((s.lengths.senior + 2) / AVG_MOVE);
   return { growth, early, late, senior, total: growth + early + late + senior };
 }

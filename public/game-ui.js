@@ -2,7 +2,8 @@
 import { $, h, toast, modal, copyText, won, sign } from './util.js';
 import { BoardView, nodeInfo, pawnLabels, SPACE_HELP } from './board-view.js';
 import { JOBS, JOB_TYPE_NAMES, STATS, STAT_KEYS, STAT_MAX, STAGES, CARDS, STATUSES, ASSETS, SPACE_TYPES, JOB_CHANGE_COST } from '/game/content.js';
-import { progressInfo, netWorth, debtLimit, jobEligibility, xpThreshold, nextPlayerId, jobSalary, childSupport } from '/game/engine.js';
+import { progressInfo, netWorth, debtLimit, jobOn, jobEligibility, jobRequirements, xpThreshold, stableTarget, topJobRank, nextPlayerId, jobSalary, childSupport, stopCompensation } from '/game/engine.js';
+import { branchPreview } from '/game/board.js';
 import { AVG_MOVE, SPEEDS, wheelSides } from '/game/settings.js';
 import { sfx, audioPrefs, setAudio } from './audio.js';
 
@@ -163,7 +164,7 @@ export class GameScreen {
           { title: `${p.name}${id === this.me ? ' (나)' : ''}${p.finished ? ' · 은퇴' : ''}${g.orderRolls?.[id]?.length ? ' · 순서 돌림판 ' + g.orderRolls[id].join(' → ') : ''}`, onmouseenter: () => this.board.spotlight(id), onmouseleave: () => this.board.spotlight(null), onclick: () => this.board.scrollTo(this.board.disp[id] ?? p.pos) },
           this.avatar(p), isCur ? h('b.oname', id === this.me ? '내 차례' : `${p.name} 차례`) : null);
       })),
-      simul ? h('span.turn-chip.all', `모두 선택 중 ${g.pending.who.length - waiting.size}/${g.pending.who.length}`) : null,
+      simul ? h('span.turn-chip.all', `응답 ${g.pending.who.length - waiting.size}/${g.pending.who.length}`) : null,
       this.timerEl = h('span.timer'),
       h('span.spacer'),
       h('span.progress', { title: '모든 플레이어의 평균 진행률' }, h('span.bar', h('i', { style: { width: avgPct + '%' } })), ` ${avgPct}%`),
@@ -239,7 +240,7 @@ export class GameScreen {
     this.hud.hidden = false;
     if (pd.kind === 'simul') {
       const waiting = awaitingIds(g);
-      put(this.hud, h('div.hud-all', h('b', pd.title), h('div.small', `모두 동시에 고르는 중 · 남은 사람 ${waiting.length}명`),
+      put(this.hud, h('div.hud-all', h('b', pd.title), h('div.small', `선택 대기 ${waiting.length}명`),
         h('div.hud-wait', ...waiting.map(id => this.avatar(P(g, id), '.sm')))));
       this.hud.style.borderColor = '';
       return;
@@ -307,7 +308,7 @@ export class GameScreen {
     ));
   }
   rulesModal() {
-    modal(h('div.rules', { html: RULES_HTML }), { wide: true });
+    modal(h('div.rules', { html: rulesHtml(this.g) }), { wide: true });
   }
   legendModal() {
     const used = new Set(Object.values(this.g.board.nodes).map(n => n.type));
@@ -352,8 +353,9 @@ export class GameScreen {
     const j = p.job ? JOBS[p.job.id] : null;
     let promo = '';
     if (j) {
-      if (p.job.rank >= j.ranks.length - 1) promo = '최고 직급 · 현 직급에서도 임금 인상 가능';
-      else if (j.type === 'stable') promo = `다음 승진: ${j.promo.stats.map(k => STATS[k]).join('+')} 합 ${j.promo.sum[p.job.rank]} 이상이면 월급날 자동 (현재 ${j.promo.stats.reduce((a, k) => a + p.stats[k], 0)})`;
+      if (p.job.id === 'politician' && Number.isInteger(p.job.electionAt)) promo = `다음 정기 선거까지 내 차례 ${Math.max(0, p.job.electionAt - p.turns)}회`;
+      else if (p.job.rank >= topJobRank(g, p.job.id)) promo = '최고 직급 · 현 직급에서도 임금 인상 가능';
+      else if (j.type === 'stable') promo = `다음 승진: ${j.promo.stats.map(k => STATS[k]).join('+')} 합 ${stableTarget(g, j, p.job.rank)} 이상이면 월급날 또는 직장 심사에서 승진 (현재 ${j.promo.stats.reduce((a, k) => a + p.stats[k], 0)})`;
       else if (j.type === 'challenge') promo = `다음 승진: 직장·월급날 도전 (${j.promo.stat === 'luck' ? '운과 직업 성과' : STATS[j.promo.stat]} 판정, 연속 2회 실패 시 강등)`;
       else if (j.type === 'growth') promo = `다음 승진: 성과 ${xpThreshold(g, p.job.id, p.job.rank)} (현재 ${p.job.xp}). 월급날마다 +1`;
       else promo = '직급 없음. 직장 칸에서 다른 직업으로 옮길 수 있음';
@@ -378,9 +380,9 @@ export class GameScreen {
           h('h4', '상태'), p.statuses.length ? h('ul', ...p.statuses.map(s => h('li', `${STATUSES[s.id].name}: ${STATUSES[s.id].desc} (${s.turns < 0 || s.turns >= 90 ? '해제 조건까지' : `${s.turns}턴 남음`})`))) : h('p.small', '없음'),
         ),
       ),
-      h('h4', '직업 조건'), h('div.jobs', ...Object.entries(JOBS).filter(([, x]) => !x.pack || g.settings.packs[x.pack]).map(([id, x]) => {
+      h('h4', '직업 조건'), h('div.jobs', ...Object.entries(JOBS).filter(([id]) => jobOn(g, id)).map(([id, x]) => {
         const miss = jobEligibility(g, p, id);
-        return h('div.job' + (miss.length ? '.no' : '.ok'), h('b', x.name), h('span.small', ` ${JOB_TYPE_NAMES[x.type]} · 초임 ${x.salary[0]}`), h('div.small', miss.length ? miss.join(', ') : '조건 충족'));
+        return h('div.job' + (miss.length ? '.no' : '.ok'), h('b', x.name), h('span.small', ` ${JOB_TYPE_NAMES[x.type]} · 초임 ${x.salary[0]}`), requirementList(jobRequirements(p, id)));
       })),
       h('h4', '인생 기록'), h('ol.small', ...p.record.map(r => h('li', r))),
     ), { wide: true });
@@ -419,6 +421,7 @@ export class GameScreen {
       add(box, h('h3', this.animating ? '진행 중…' : '행동 처리 중…'));
       put(this.dialog);
       this.board.highlight([]);
+      this.board.previewRoute();
       return;
     }
 
@@ -429,16 +432,17 @@ export class GameScreen {
       if (mine) {
         box.classList.add('mine');
         add(box, hint);
-        center = { title: pd.title, text: pd.text, sub: `모두 동시에 고릅니다 · 응답 ${done}/${pd.who.length}명`, body: [h('div.opts', ...opts.map((o, i) => optionButton(o, () => go({ type: 'simul', index: i })))), defaultNote(opts)] };
+        center = { title: pd.title, text: pd.text, sub: `응답 ${done}/${pd.who.length}명`, body: [h('div.opts', ...opts.map((o, i) => optionButton(o, () => go({ type: 'simul', index: i })))), defaultNote(opts)] };
       } else {
         if (pd.who.includes(this.me)) add(box, h('p.ok', pd.sub === 'order' ? `돌림판 ${pd.responses[this.me]} · 다른 사람을 기다리는 중…` : '선택 완료! 다른 사람을 기다리는 중…'));
-        if (pd.sub === 'order') center = { title: pd.title, text: pd.text };
+        if (pd.sub === 'order' || pd.sub === 'election' || pd.sub.startsWith('duel')) center = { title: pd.title, text: pd.text, sub: `응답 ${done}/${pd.who.length}명` };
       }
       add(box, autoBtn);
     } else if (!mine) {
       box.style.setProperty('--pc', actor.color);
       add(box, h('div.wait-head', this.avatar(actor, '.lg'), h('div', h('h3', `${actor.name} 님 차례`), h('div.small', waitText(pd)))));
-      if (pd.kind === 'choice' || pd.kind === 'branch') center = { title: pd.title || '갈림길', text: pd.text, body: [h('div.opts.ro', ...pd.options.map(o => optionButton(o, null)))] };
+      if (pd.kind === 'choice') center = { title: pd.title, text: pd.text, body: [h('div.opts.ro', ...pd.options.map(o => optionButton(o, null)))] };
+      if (pd.kind === 'branch') center = { title: '갈림길', sub: `남은 이동 ${pd.steps}칸`, body: [this.branchOptions(pd)] };
       if (pd.kind === 'reroll') center = { title: pd.title, text: '판정에 실패했습니다. 다시 굴릴지 선택하는 중입니다.', lines: pd.ctx.lines };
       if (pd.kind === 'confirm' && !this.room.settings.skipRepeat) center = { title: pd.title, text: pd.text, lines: pd.lines };
       if (center) center = { ...center, actor, sub: '다른 플레이어의 차례' };
@@ -471,8 +475,7 @@ export class GameScreen {
         center = { title: pd.title, text: pd.text, lines: pd.lines, body: [h('button.primary', { onclick: () => go({ type: 'confirm' }) }, label)] };
       } else if (pd.kind === 'branch') {
         add(box, h('h3.mine', '갈림길!'), hint);
-        center = { title: '갈림길! 길을 고르세요', sub: `남은 이동 ${pd.steps}칸 · 보드에서 깜빡이는 칸이 각 길의 첫 칸`, body: [h('div.opts.row-opts', ...pd.options.map((o, i) => optionButton(o, () => go({ type: 'branch', index: i })))), defaultNote(pd.options)] };
-        this.board.highlight(pd.options.map(o => o.to));
+        center = { title: '갈림길! 길을 고르세요', sub: `남은 이동 ${pd.steps}칸`, body: [this.branchOptions(pd, go), defaultNote(pd.options)] };
       } else if (pd.kind === 'choice') {
         add(box, h('h3.mine', pd.title), hint);
         center = { title: pd.title, text: pd.text, lines: pd.ctx?.lines, body: [h('div.opts', ...pd.options.map((o, i) => optionButton(o, () => go({ type: 'choose', index: i })))), defaultNote(pd.options)] };
@@ -482,8 +485,45 @@ export class GameScreen {
           body: [h('div.row', h('button.primary', { onclick: () => go({ type: 'reroll', use: true }) }, '카드 사용해서 다시 굴리기'), h('button', { onclick: () => go({ type: 'reroll', use: false }) }, '결과 받아들이기'))] };
       }
     }
-    if (!(mine && pd.kind === 'branch')) this.board.highlight([]);
+    if (pd.kind !== 'branch') this.board.previewRoute();
     this.renderDialog(center, pd);
+  }
+  branchOptions(pd, go) {
+    const board = this.g.board;
+    const previews = pd.options.map(o => branchPreview(board, pd.at, o.to, pd.steps));
+    const cards = [];
+    const activate = (index, scroll = false) => {
+      const preview = previews[index];
+      this.inspectedBranch = { id: pd.id, index };
+      cards.forEach((card, i) => card.classList.toggle('selected', i === index));
+      this.board.previewRoute(preview.path);
+      if (scroll) {
+        this.dialogMin = pd.id;
+        this.renderAction();
+        this.board.scrollTo(preview.end);
+      }
+    };
+    pd.options.forEach((o, i) => {
+      const route = previews[i];
+      const end = board.nodes[route.end];
+      const tile = SPACE_TYPES[end.type];
+      const destination = `${tile.icon} ${end.label || tile.name}`;
+      const compensation = route.kind === 'stop' ? stopCompensation(this.g, route.remaining) : 0;
+      const result = route.kind === 'branch' ? `다음 갈림길 · ${route.remaining}칸 남음`
+        : route.kind === 'stop' ? `필수 정지${route.remaining ? ` · ${route.remaining}칸 소멸` : ''}${compensation ? ` · 현금 +${compensation}` : ''}` : '이번 이동 도착';
+      const preview = h('button.small', { onclick: () => activate(i, true) }, '보드에서 보기');
+      cards.push(h('div.branch-option', { onpointerenter: () => activate(i), onfocusin: () => activate(i) },
+        h('b', o.label), h('span.small', o.desc),
+        h('strong.branch-destination', destination), h('span', result),
+        h('div.branch-steps', ...route.path.slice(1).map(id => {
+          const n = board.nodes[id];
+          const t = SPACE_TYPES[n.type];
+          return h('span', { title: n.label || t.name }, t.icon);
+        })),
+        h('div.row.wrap', preview, go ? h('button.primary', { onclick: () => go({ type: 'branch', index: i }) }, '이 길 선택') : null)));
+    });
+    activate(this.inspectedBranch?.id === pd.id ? this.inspectedBranch.index : 0);
+    return h('div.opts.branch-options', ...cards);
   }
   renderDialog(c, pd) {
     this.dialog.classList.toggle('centered', !!c && !c.dock && this.dialogMin !== pd.id);
@@ -583,6 +623,7 @@ function awaitingIds(g) {
 }
 function waitText(pd, mine) {
   if (pd.kind === 'confirm') return mine ? '결과를 확인하고 차례를 넘겨요' : '차례 결과를 확인하는 중';
+  if (pd.src?.startsWith('duel')) return mine ? '미니게임에서 선택해요' : '미니게임에서 선택하는 중';
   if (mine) return { turn: '돌림판을 돌릴 차례예요', branch: '갈림길에서 길을 골라요', choice: '사건에서 선택해요', reroll: '다시 굴릴지 골라요' }[pd.kind] || '';
   return { turn: '돌림판을 돌리거나 카드를 쓰는 중', branch: '갈림길에서 길을 고르는 중', choice: '사건에서 선택하는 중', reroll: '다시 굴릴지 고민 중' }[pd.kind] || '';
 }
@@ -594,12 +635,21 @@ function lineChip(l, small) {
 }
 function load(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function save(k, v) { try { localStorage.setItem(k, v); } catch { /* 저장 불가 환경 */ } }
+function requirementList(requirements) {
+  const { stats, degree } = requirements;
+  if (!stats.length && degree === null) return h('div.small', '지원 제한 없음');
+  return h('div.job-requirements',
+    ...stats.map(({ label, need, have }) => h('span.job-requirement' + (have >= need ? '.met' : ''), `${label} · 현재 ${have} / 필요 ${need}`)),
+    degree === null ? null : h('span.job-requirement' + (degree ? '.met' : ''), degree ? '학위 보유' : '학위 미보유 · 필요'));
+}
 function optionButton(o, onClick) {
   const b = h('button.opt' + (o.disabled ? '.dis' : '') + (o.default ? '.def' : ''), { disabled: !onClick || o.disabled ? true : undefined, onclick: onClick },
     h('div.opt-top', h('b', o.label), o.cost ? h('span.cost', `비용 ${o.cost}`) : null, o.prob !== undefined ? h('span.prob', `성공 ${o.prob}%`) : null),
     o.desc ? h('div.small', o.desc) : null,
+    o.requirements ? requirementList(o.requirements) : null,
+    o.startingRank ? h('div.small.okc', `추천 입사 직급 · ${o.startingRank}`) : null,
     o.check ? h('div.small.chk', o.check) : null,
-    o.succ !== undefined ? h('div.small', h('span.okc', '성공: '), o.succ || '변화 없음', ' / ', h('span.failc', '실패: '), o.fail) : null,
+    o.fail !== undefined ? h('div.small', o.succ !== undefined ? [h('span.okc', '성공: '), o.succ || '변화 없음', ' / '] : null, h('span.failc', '실패: '), o.fail) : null,
     o.disabled ? h('div.small.why', '✖ ' + o.disabled) : null,
   );
   if (o.default) b.title = '안전한 기본 선택지';
@@ -622,19 +672,23 @@ function cardControl(c, i, me, g, use) {
     } }, '사용')) : null);
 }
 
-const RULES_HTML = `
+const rulesHtml = g => {
+  const modern = g.rulesVersion >= 2;
+  return `
 <h2>규칙 요약</h2>
-<p>준비를 마치면 순서 돌림판를 굴립니다. 높은 숫자부터 시작하며, 동점자만 다시 굴립니다.</p>
+<p>준비를 마치면 순서 돌림판을 돌립니다. 높은 숫자부터 시작하며, 동점자만 다시 돌립니다.</p>
 <h3>한 턴의 순서</h3>
-<ol><li>이동 전에 카드 사용·부채 상환을 할 수 있습니다. 성인기에는 생활 활동을 한 가지 고를 수 있습니다.</li><li>돌림판(1~10) 굴리기 → 보정 적용 순서: 정조준(값 고정) → 질주 +2 → 의욕 +1 → 번아웃 −1 → 자동차 최소 2 → 최소 1</li>
-<li>한 칸씩 이동. 갈림길이면 길을 고름. <b>정지</b> 칸(관문·은퇴)을 만나면 남은 이동은 사라짐. 지나가는 월급날·용돈 칸은 그대로 받음</li>
+<ol><li>이동 전에 카드 사용·부채 상환을 할 수 있습니다. 성인기에는 생활 활동을 한 가지 고를 수 있습니다.</li><li>돌림판(1~${wheelSides(g)}) → 정조준(값 고정), 질주 +2, 의욕 +1, 번아웃 −1, 자동차 최소 2, 최종 최소 1 순으로 적용</li>
+<li>한 칸씩 이동하고 갈림길에서 길을 고릅니다. <b>정지</b> 칸을 만나면 즉시 멈춥니다.${modern ? ' 남은 이동만큼 한 칸당 현금 5를 받습니다.' : ''} 지나가는 월급날과 용돈 칸도 지급합니다.</li>
 <li>멈춘 칸의 사건 → 선택 → 판정(돌림판+능력 ≥ 목표, 성공 확률 % 표시) → 결과·상태 변화</li><li>결과를 확인하고 차례를 넘깁니다.</li></ol>
 <h3>단계</h3><p>성장기 → 진로의 문(능력 보완) → 캠퍼스 길(학위·학자금) / 사회 길(아르바이트·현금) → 첫 직장 → 성인 전반 → 인생 중간 점검 → 성인 후반 → 은퇴 → 노년기 → 인생 결산</p>
 <h3>직업</h3><ul><li><b>조건형</b>: 능력 합이 기준 이상이면 월급날 자동 승진</li><li><b>도전형</b>: 직업 칸·월급날 도착 때 승진 판정, 연속 2회 실패 시 강등</li><li><b>축적형</b>: 성과(월급날 +1, 사건)로 승진</li>
 <li>전직: 교육비 ${JOB_CHANGE_COST}, 능력·카드·자산 유지, 직급 초기화, 성과 절반 이월. 실직하면 실업 급여(3회)와 재취업 사건, 아르바이트로 회복</li></ul>
-<h3>관계와 가족</h3><p>성인기의 생활 선택에서 만남·데이트를 할 수 있습니다. 호감도 2 이상이면 연애하고, 3 이상이면 프러포즈할 수 있습니다. 결혼하면 월급날 배우자 수입 +10과 정산 +100을 받습니다. 자녀 한 명당 양육비 6과 정산 +60이 적용됩니다. 교육을 지원하면 장학금과 월급날 생활비 지원 경로가 열립니다.</p>
+<h3>관계와 가족</h3><p>성인기의 생활 선택에서 만남·데이트를 할 수 있습니다. 호감도 2 이상이면 연애하고, ${modern ? 5 : 3} 이상이면 프러포즈할 수 있습니다. 결혼하면 월급날 배우자 수입 +10과 정산 +100을 받습니다. ${modern ? '다른 참가자가 내는 축의금은 보유 현금에서 1인당 최대 12, 총 36까지입니다. 첫째부터 필요한 호감도는 4·5·6·7이며 이후에도 7입니다. 호감도가 높을수록 프러포즈와 가족 계획의 성공 확률이 올라갑니다. ' : ''}자녀 한 명당 양육비 6과 정산 +60이 적용됩니다. 교육을 지원하면 장학금과 월급날 생활비 지원 경로가 열립니다.</p>
+${modern ? '<h3>같은 칸 미니게임</h3><p>같은 칸에 있는 다른 사람 한 명에게 블랙잭·홀짝·가위바위보를 제안할 수 있습니다. 승자는 상대의 게임 현금 최대 25 또는 능력치 1을 가져갑니다.</p><h3>마켓</h3><p>부동산은 상품당 한 명이 소유하고 골동품과 보물은 누구나 살 수 있습니다. 마켓 방문권으로 이동 전에 한 번 이용할 수 있습니다.</p>' : ''}
 <h3>돈</h3><ul><li>지출이 현금보다 크면 자동 대출. 부채 한도 = 200 + 직업 있으면 60×(직급+1) + 자산 평가액의 절반</li><li>한도 초과 시 가장 싼 자산부터 70%에 강제 매각 → 그래도 넘으면 신용 경고(구매 불가). 한도 아래로 내려오면 해제, "오뚝이" 업적</li><li>월급날 이자: 부채의 5%(올림)</li><li>"모두에게" 효과 총액 = 기준액 × min(상대 수, 3) → 12명이어도 과도하지 않음</li></ul>
 <h3>카드 (최대 5장, 넘치면 가장 오래된 카드 버림)</h3><p>같은 카드는 한 차례에 한 번. 다시 한 번은 판정 실패 직후, 생활 보험은 지출 사건에서 자동.</p>
 <h3>상태</h3><p>같은 상태는 겹치지 않고 남은 턴을 더 큰 값으로 갱신. 얻은 차례에는 줄지 않고 다음 차례부터 감소.</p>
-<h3>은퇴와 정산</h3><p>성인 관문에서 월급을 한 번 더 정산한다. 은퇴 뒤 생활비 정산마다 자녀 1명당 12(진로 지원을 받은 자녀는 20)와 자산 수입을 받는다. 결산 칸 도착 순서대로 150 / 100 / 60 보너스를 받는다. 전원 완주하면 정산: 현금 + 자산(골동품 감정 0.2~4배) − 부채 + 배우자 100 + 자녀 60 + 반려동물 20 + 추억×15 + 직급×40 + 업적. 동점은 현금 → 먼저 은퇴한 순.</p>
+<h3>은퇴와 정산</h3><p>성인 관문에서 월급을 한 번 더 정산한다. 은퇴 뒤 생활비 정산마다 자녀 1명당 12(진로 지원을 받은 자녀는 20)와 자산 수입을 받는다. ${modern ? '도착 순위 보너스는 1위 140에서 마지막 0까지 줄어든다. 중간보다 먼저 완주했으면 놓친 라운드당 12를 최대 120까지 받는다.' : '먼저 완주한 1~3위는 각각 150·100·60을 받는다.'} 전원 완주 후 재산과 보너스를 합산한다. 동점은 현금과 도착 순서로 가른다.</p>
 <h3>뒤처진 플레이어</h3><p>3명 이상일 때 순자산 꼴찌이고 1위와 200 이상 차이 나면 4턴마다 차례 시작 시 카드 1장.</p>`;
+};

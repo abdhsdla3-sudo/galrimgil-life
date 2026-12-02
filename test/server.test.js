@@ -92,7 +92,8 @@ test('중복 요청, 오래된 화면의 요청, 잘못된 차례는 거부', as
 
 test('12개 클라이언트가 실제 HTTP/SSE로 접속해 한 판을 끝까지 동기화', { timeout: 120000 }, async () => {
   const dir = tmp();
-  const s = await startServer({ port: 0, dataDir: dir, quiet: true });
+  // 지연 없이 동작하는 12개 봇을 한 루프백 IP에 집중시키므로 테스트 서버의 한도만 올린다.
+  const s = await startServer({ port: 0, dataDir: dir, quiet: true, apiLimit: 7200 });
   const base = `http://localhost:${s.port}`;
   const ac = new AbortController();
   try {

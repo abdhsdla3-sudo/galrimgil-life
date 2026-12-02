@@ -7,7 +7,7 @@ import { RoomManager, RoomError } from './rooms.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-export function startServer({ port = Number(process.env.PORT) || 3000, host = process.env.HOST || '0.0.0.0', dataDir = process.env.DATA_DIR || path.join(ROOT, 'data'), quiet = false } = {}) {
+export function startServer({ port = Number(process.env.PORT) || 3000, host = process.env.HOST || '0.0.0.0', dataDir = process.env.DATA_DIR || path.join(ROOT, 'data'), quiet = false, apiLimit = 600 } = {}) {
   const streams = new Map(); // roomId → Set(res)
   const say = (...a) => { if (!quiet) console.log(new Date().toISOString(), ...a); };
 
@@ -64,7 +64,7 @@ export function startServer({ port = Number(process.env.PORT) || 3000, host = pr
       if (p === '/healthz') return json(res, 200, { ok: true, rooms: rooms.rooms.size });
       if (p.startsWith('/api/')) {
         const ip = ipOf(req);
-        if (limited(ip, 'api', 600, 60e3)) throw new RoomError('요청이 너무 많습니다. 잠시 후 다시 시도하세요.', 429);
+        if (limited(ip, 'api', apiLimit, 60e3)) throw new RoomError('요청이 너무 많습니다. 잠시 후 다시 시도하세요.', 429);
         if (p === '/api/rooms' && req.method === 'POST') {
           if (limited(ip, 'create', 20, 3600e3)) throw new RoomError('방을 너무 많이 만들었습니다. 잠시 후 다시 시도하세요.', 429);
           const r = rooms.create(await readBody(req));
